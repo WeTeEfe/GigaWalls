@@ -12,8 +12,10 @@ instaladas» de Windows y puede arrancar con Windows. Se desinstala desde Window
 También muestra las novedades: CHANGELOG.md va dentro del .exe («## versión — fecha» y debajo «- cambio»);
 «Novedades…» en la bandeja abre el historial y la copia instalada avisa una vez cuando cambió de versión.
 
-Este archivo es idéntico en todas las apps de GigaTech que se instalan: lo único que cambia es la
-configuración al final (INSTALACION = Instalacion(...)). Si se corrige uno, copiarlo a los demás.
+Este archivo es idéntico en todas las apps de GigaTech que se instalan: lo único que cambia es lo que va
+debajo de «Propio de esta app» (subclases y INSTALACION = Instalacion(...)). Si se corrige la parte común
+de uno, copiarla a los demás (Nocturna, NocturnaPlayer, AnimeWalls, Supervisor, TG Downloader, GigaPlacas,
+GigaPower, Grabador de pantalla).
 """
 import os
 import shutil
@@ -201,6 +203,86 @@ def _caja(icono, titulo, texto, detalle, botones, chip="", lista=None):
     _barra_oscura(d)
     d.exec()
     return elegido["texto"]
+
+
+def _ventana_progreso(titulo_ventana, titulo, chip=""):
+    """Ventana de espera con el estilo de _caja: logo, título, chip de versión, barra, una línea de estado y
+    «Cancelar». Atributos: titulo, barra, estado, boton; `fijo = True` impide cerrarla (mientras se instala)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QProgressBar, QPushButton,
+                                   QSizePolicy, QVBoxLayout)
+
+    class _Ventana(QDialog):
+        fijo = False
+
+        def reject(self):  # Esc y la X pasan por aquí
+            if not self.fijo:
+                super().reject()
+
+        def closeEvent(self, e):
+            if self.fijo:
+                e.ignore()
+            else:
+                super().closeEvent(e)
+
+    d = _Ventana()
+    d.setWindowTitle(titulo_ventana)
+    d.setWindowFlags(d.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+    d.setMinimumWidth(500)
+    d.setStyleSheet(f"""
+        QDialog {{ background: #141824; }}
+        QLabel {{ color: #e6e8f0; font-family: 'Nunito', 'Segoe UI Variable Text', 'Segoe UI'; font-size: 13px; }}
+        QLabel#titulo {{ font-size: 19px; font-weight: 700; color: #ffffff; }}
+        QLabel#detalle {{ color: #8a90a6; }}
+        QLabel#chip {{ background: #1d2130; color: #c9cdda; border: 1px solid #2c3249; border-radius: 11px;
+                       padding: 3px 12px; font-size: 12px; font-weight: 600; }}
+        QProgressBar {{ background: #1d2130; border: 1px solid #2c3249; border-radius: 6px; max-height: 12px;
+                        text-align: center; color: transparent; }}
+        QProgressBar::chunk {{ background: {_ACENTO}; border-radius: 5px; }}
+        QPushButton {{ font-family: 'Nunito', 'Segoe UI Variable Text', 'Segoe UI'; font-size: 13px; color: #e6e8f0;
+                       background: #1d2130; border: 1px solid #2c3249; border-radius: 10px;
+                       padding: 9px 20px; min-width: 90px; }}
+        QPushButton:hover {{ background: #262b3f; border-color: #3a4160; }}
+    """)
+    raiz = QVBoxLayout(d)
+    raiz.setContentsMargins(28, 26, 28, 22)
+    raiz.setSpacing(18)
+    cabeza = QHBoxLayout()
+    cabeza.setSpacing(18)
+    icono_app = QApplication.windowIcon()
+    if not icono_app.isNull():
+        logo = QLabel()
+        logo.setPixmap(icono_app.pixmap(64, 64))
+        logo.setAlignment(Qt.AlignTop)
+        cabeza.addWidget(logo)
+    textos = QVBoxLayout()
+    textos.setSpacing(10)
+    d.titulo = QLabel(titulo, objectName="titulo")
+    d.titulo.setWordWrap(True)
+    textos.addWidget(d.titulo)
+    if chip:
+        fila_chip = QHBoxLayout()
+        et_chip = QLabel(chip, objectName="chip")
+        et_chip.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        fila_chip.addWidget(et_chip)
+        fila_chip.addStretch()
+        textos.addLayout(fila_chip)
+    d.barra = QProgressBar()
+    d.barra.setRange(0, 0)  # sin total: animación de espera
+    textos.addWidget(d.barra)
+    d.estado = QLabel("", objectName="detalle")
+    d.estado.setWordWrap(True)
+    textos.addWidget(d.estado)
+    cabeza.addLayout(textos, 1)
+    raiz.addLayout(cabeza)
+    fila = QHBoxLayout()
+    fila.addStretch()
+    d.boton = QPushButton("Cancelar")
+    d.boton.setCursor(Qt.PointingHandCursor)
+    fila.addWidget(d.boton)
+    raiz.addLayout(fila)
+    _barra_oscura(d)
+    return d
 
 
 _PUENTES = set()  # puentes hilo -> Qt vivos (si no se guardan, Python los borra antes de que respondan)
@@ -486,10 +568,14 @@ class Instalacion:
         shutil.rmtree(temporal, ignore_errors=True)
         shutil.rmtree(viejo, ignore_errors=True)  # lo que siga en uso queda para la próxima
 
-    def instalar(self):
+    def instalar(self, paso=None):
+        """`paso(texto)` (opcional) recibe en qué va, para mostrarlo en la ventana del instalador."""
+        paso = paso or (lambda _texto: None)
         origen = self.ruta_actual
         anterior = self.version_instalada
+        paso(f"Cerrando {self.titulo}…")
         self.cerrar_otras()
+        paso("Copiando los archivos nuevos…")
         os.makedirs(self.carpeta, exist_ok=True)
         if anterior and not os.path.exists(self._version_vista):
             # Instalada por una versión que aún no guardaba version_vista.txt: que avise de lo nuevo igual
@@ -510,6 +596,7 @@ class Instalacion:
             src, dst = os.path.join(os.path.dirname(origen), nombre), os.path.join(self.carpeta, nombre)
             if os.path.isfile(src) and not os.path.exists(dst):
                 shutil.copy2(src, dst)
+        paso("Creando el acceso del menú Inicio…")
         _ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
             "$s.TargetPath='{exe}';$s.WorkingDirectory='{dir}';$s.Description='{desc}';$s.Save()".format(
                 lnk=_q(self._acceso), exe=_q(self.exe), dir=_q(self.carpeta),
@@ -540,9 +627,64 @@ class Instalacion:
         env = {k: v for k, v in os.environ.items() if k != "_MEIPASS2" and not k.startswith("_PYI")}
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # que no reutilice la carpeta temporal de esta
         args = [a for a in sys.argv[1:] if a != "--instalar"] + ([aviso] if aviso else [])
-        subprocess.Popen([self.exe, *args], env=env, cwd=self.carpeta, close_fds=True,
-                         creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW)
+        self._abierta = subprocess.Popen([self.exe, *args], env=env, cwd=self.carpeta, close_fds=True,
+                                         creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW)
         return True
+
+    def _instalar_con_ventana(self, elegido):
+        """instalar() en un hilo con una ventana que dice en qué va, abre la copia instalada y no se cierra
+        hasta que esa copia está en pantalla (crea su evento de cierre justo después de mostrarse), así no
+        queda un rato en que no se ve nada. Devuelve el error si no se pudo instalar (None si salió bien)."""
+        import ctypes
+        from PySide6.QtCore import QTimer
+        anterior = self.version_instalada
+        # «» es el modo --instalar (la actualización desde la app): actualiza si ya había una copia
+        actualizando = elegido == "Actualizar" or (not elegido and anterior is not None)
+        verbo = "Actualizando" if actualizando else ("Reinstalando" if elegido == "Reinstalar" else "Instalando")
+        chip = (f"{'.'.join(map(str, anterior))}  →  {self.version}" if actualizando and anterior
+                else f"Versión {self.version}")
+        d = _ventana_progreso(f"Instalar {self.titulo}", f"{verbo} {self.titulo}…", chip)
+        d.estado.setText("Preparando…")
+        d.boton.hide()
+        d.fijo = True
+        resultado = {"error": None}
+        k = ctypes.windll.kernel32
+        k.OpenEventW.restype = ctypes.c_void_p
+
+        def abierta_en_pantalla():
+            h = k.OpenEventW(0x00100000, False, self._nombre_evento)  # SYNCHRONIZE: solo ver si existe
+            if h:
+                k.CloseHandle(ctypes.c_void_p(h))
+            return bool(h)
+
+        def esperar_abierta():
+            limite = time.monotonic() + 45
+
+            def revisar():
+                p = getattr(self, "_abierta", None)
+                if abierta_en_pantalla() or time.monotonic() > limite or (p and p.poll() is not None):
+                    reloj.stop()
+                    d.fijo = False
+                    d.accept()
+            reloj = QTimer(d)
+            reloj.timeout.connect(revisar)
+            reloj.start(300)
+
+        def listo(_, error):
+            if error:
+                resultado["error"] = error
+                d.fijo = False
+                d.accept()
+                return
+            d.estado.setText(f"Abriendo {self.titulo} {self.version}…")
+            self.abrir_instalada({"Instalar": "--instalado", "Reinstalar": "--reinstalado"}.get(elegido))
+            esperar_abierta()
+
+        # el trabajo empieza con la ventana ya en pantalla: la app vieja no se cierra antes de que esta se vea
+        QTimer.singleShot(150, lambda: _en_hilo(lambda av: self.instalar(lambda texto: av(texto, None)), listo,
+                                                lambda texto, _: d.estado.setText(texto)))
+        d.exec()
+        return resultado["error"]
 
     def ofrecer(self, detalle_desinstalar=""):
         """Al abrir el .exe publicado fuera de su carpeta de instalación muestra el estado de la PC y
@@ -595,15 +737,15 @@ class Instalacion:
             if elegido not in ("Instalar", "Actualizar", "Reinstalar"):
                 # «Solo abrir» (o se cerró el cuadro): si ya hay una copia instalada, no abrir otra encima
                 return elegido != "Solo abrir"
-        try:
-            self.instalar()
-        except Exception as e:  # noqa: BLE001
+        # Abre la copia instalada al terminar. Al actualizar no se le pasa aviso: nota sola que cambió de
+        # versión (avisar_novedades).
+        error = self._instalar_con_ventana(elegido)
+        if error:
             _caja(QMessageBox.Warning, f"Instalar {self.titulo}",
                   "No se pudo instalar." if solo_instalador else "No se pudo instalar. Se abre sin instalar.",
-                  str(e), [("Aceptar", QMessageBox.AcceptRole)])
+                  str(error), [("Aceptar", QMessageBox.AcceptRole)])
             return solo_instalador
-        # Al actualizar no hace falta: la copia instalada nota sola que cambió de versión (avisar_novedades).
-        return self.abrir_instalada({"Instalar": "--instalado", "Reinstalar": "--reinstalado"}.get(elegido))
+        return True
 
     # ---------- novedades ----------
     @property
@@ -791,52 +933,23 @@ class Instalacion:
     def _descargar_e_instalar(self, info):
         """Ventana con barra de progreso mientras baja; al terminar abre el instalador en modo «--instalar»
         (reemplaza la carpeta, conserva los ajustes y abre la copia nueva) y cierra esta."""
+        import ctypes
         import tempfile
-        from PySide6.QtCore import Qt
-        from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
-                                       QPushButton, QVBoxLayout)
-        destino = os.path.join(tempfile.gettempdir(), f"{os.path.splitext(self.exe_nombre)[0]}-{info['version']}.exe")
-        d = QDialog()
-        d.setWindowTitle(f"Actualizar {self.titulo}")
-        d.setWindowFlags(d.windowFlags() & ~Qt.WindowContextHelpButtonHint)
-        d.setMinimumWidth(460)
-        d.setStyleSheet(f"""
-            QDialog {{ background: #141824; }}
-            QLabel {{ color: #e6e8f0; font-family: 'Nunito', 'Segoe UI Variable Text', 'Segoe UI'; font-size: 13px; }}
-            QLabel#titulo {{ font-size: 17px; font-weight: 700; color: #ffffff; }}
-            QLabel#detalle {{ color: #8a90a6; }}
-            QProgressBar {{ background: #1d2130; border: 1px solid #2c3249; border-radius: 6px; height: 12px;
-                            text-align: center; color: transparent; }}
-            QProgressBar::chunk {{ background: {_ACENTO}; border-radius: 5px; }}
-            QPushButton {{ font-family: 'Nunito', 'Segoe UI Variable Text', 'Segoe UI'; font-size: 13px; color: #e6e8f0;
-                           background: #1d2130; border: 1px solid #2c3249; border-radius: 10px;
-                           padding: 8px 18px; min-width: 90px; }}
-            QPushButton:hover {{ background: #262b3f; border-color: #3a4160; }}
-        """)
-        raiz = QVBoxLayout(d)
-        raiz.setContentsMargins(26, 22, 26, 20)
-        raiz.setSpacing(12)
-        raiz.addWidget(QLabel(f"Descargando {self.titulo} {info['version']}…", objectName="titulo"))
-        barra = QProgressBar()
-        barra.setRange(0, 0)  # sin total aún: animación de espera
-        raiz.addWidget(barra)
-        estado = QLabel("Conectando…", objectName="detalle")
-        raiz.addWidget(estado)
-        fila = QHBoxLayout()
-        fila.addStretch()
-        cancelar = QPushButton("Cancelar")
-        cancelar.setCursor(Qt.PointingHandCursor)
-        fila.addWidget(cancelar)
-        raiz.addLayout(fila)
-        _barra_oscura(d)
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        nueva = info["version"]
+        destino = os.path.join(tempfile.gettempdir(), f"{os.path.splitext(self.exe_nombre)[0]}-{nueva}.exe")
+        d = _ventana_progreso(f"Actualizar {self.titulo}", f"Descargando {self.titulo} {nueva}…",
+                              f"{self.version}  →  {nueva}")
+        d.estado.setText("Conectando…")
         resultado = {"cancelado": False, "error": None, "listo": False}
-        cancelar.clicked.connect(lambda: (resultado.update(cancelado=True), d.reject()))
+        d.boton.clicked.connect(lambda: (resultado.update(cancelado=True), d.reject()))
 
         def avance(hecho, total):
             if total:
-                barra.setRange(0, 1000)
-                barra.setValue(int(1000 * hecho / total))
-                estado.setText(f"{hecho / 1e6:.0f} de {total / 1e6:.0f} MB")
+                d.barra.setRange(0, 1000)
+                d.barra.setValue(int(1000 * hecho / total))
+                d.estado.setText(f"{hecho / 1e6:.0f} de {total / 1e6:.0f} MB")
 
         def listo(_, error):
             resultado.update(listo=error is None, error=error)
@@ -850,14 +963,55 @@ class Instalacion:
             _caja(QMessageBox.Information, f"Actualizar {self.titulo}", "No se pudo descargar la actualización",
                   f"{self.titulo} sigue funcionando con la versión {self.version}. Puedes intentarlo de nuevo "
                   f"desde «Buscar actualizaciones».\n\nDetalle: {resultado['error']}",
-                  [("Entendido", QMessageBox.AcceptRole)], f"{self.version}  →  {info['version']}")
+                  [("Entendido", QMessageBox.AcceptRole)], f"{self.version}  →  {nueva}")
             return
         env = {k: v for k, v in os.environ.items() if k != "_MEIPASS2" and not k.startswith("_PYI")}
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
-        subprocess.Popen([destino, "--instalar"], env=env, cwd=tempfile.gettempdir(), close_fds=True,
-                         creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW)
-        # la salida ordenada de la app si la dio (detener el fondo, etc.); el instalador igual cierra lo que quede
-        (self.salir or QApplication.instance().quit)()
+        proceso = subprocess.Popen([destino, "--instalar"], env=env, cwd=tempfile.gettempdir(), close_fds=True,
+                                   creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW)
+        evento = getattr(self, "_evento_cierre", None)
+        if not evento:
+            # la app no atiende el pedido de cierre: salir ya (el instalador cerraría a la fuerza lo que quede)
+            (self.salir or QApplication.instance().quit)()
+            return
+        # Sin desaparecer de golpe: la ventana sigue diciendo «Instalando…» hasta que el instalador arranca
+        # (se descomprime unos segundos) y pide el cierre por el evento; entonces escuchar_cierre sale ordenado
+        # y es el instalador el que muestra su propia ventana hasta que se abre la versión nueva.
+        d.titulo.setText(f"Instalando {self.titulo} {nueva}…")
+        d.estado.setText(f"{self.titulo} se cerrará un momento y se abrirá sola con la versión nueva. "
+                         "No hace falta hacer nada.")
+        d.barra.setRange(0, 0)
+        d.boton.hide()
+        d.fijo = True
+        k = ctypes.windll.kernel32
+        limite = time.monotonic() + 120
+        fallo = {"texto": ""}
+
+        def vigilar():
+            if k.WaitForSingleObject(ctypes.c_void_p(evento), 0) == 0:  # el instalador ya pidió el cierre
+                reloj.stop()
+                return  # escuchar_cierre cierra la app en su próxima vuelta (guarda descargas, etc.)
+            if proceso.poll() is not None:
+                fallo["texto"] = f"El instalador se cerró antes de empezar (código {proceso.returncode})."
+            elif time.monotonic() > limite:
+                fallo["texto"] = "El instalador no respondió en dos minutos."
+            if fallo["texto"]:
+                reloj.stop()
+                d.fijo = False
+                d.accept()
+        reloj = QTimer(d)
+        reloj.timeout.connect(vigilar)
+        reloj.start(250)
+        d.exec()
+        if fallo["texto"]:
+            try:
+                proceso.kill()
+            except OSError:
+                pass
+            _caja(QMessageBox.Information, f"Actualizar {self.titulo}", "No se pudo instalar la actualización",
+                  f"{self.titulo} sigue funcionando con la versión {self.version}. Puedes intentarlo de nuevo "
+                  f"desde «Buscar actualizaciones».\n\nDetalle: {fallo['texto']}",
+                  [("Entendido", QMessageBox.AcceptRole)], f"{self.version}  →  {nueva}")
 
     # ---------- desinstalar ----------
     def quitar(self):
@@ -913,6 +1067,9 @@ class Instalacion:
                   [("Aceptar", QMessageBox.AcceptRole)])
         return True
 
+
+# ======================= Propio de esta app =======================
+# Todo lo de arriba es idéntico en todas las apps de GigaTech; aquí abajo va solo lo de esta app.
 
 INSTALACION = Instalacion(
     titulo="GigaWalls",
