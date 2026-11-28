@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.1 — 28/11/2026
+- Al actualizar ya no hay un rato en que no se ve nada: tras la descarga, GigaWalls dice «Instalando…» hasta que el instalador arranca, y el instalador muestra en qué va (cerrando GigaWalls, copiando los archivos nuevos, abriendo la versión nueva) hasta que la versión nueva está en pantalla.
+
 ## 1.3.0 — 27/11/2026
 - La biblioteca muestra la calidad de cada video: «Ahorro · 720p», «Full · 1080p» o «Pesado» (más de lo necesario). Al pasar el ratón se ve el detalle (resolución, fps y bitrate).
 - Nuevo en Biblioteca → Herramientas: «Pasar toda la biblioteca a 720p» (con el modo ahorro) u «Optimizar toda la biblioteca» (sin él), en vez de ir video por video.
