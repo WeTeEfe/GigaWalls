@@ -73,6 +73,37 @@ def leer_novedades():
     return entradas
 
 
+def _limpiar_bandeja():
+    """Quita los íconos fantasma de la bandeja (los de programas que ya no existen porque se cerraron a la fuerza).
+    Explorer solo los borra cuando el mouse pasa por encima: se le simula ese paso con WM_MOUSEMOVE sobre las barras
+    de íconos (la visible y la del desborde «^»), sin mover el mouse de verdad. Medido: ~0,5 s."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = ctypes.c_void_p
+        u.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        u.FindWindowExW.restype = ctypes.c_void_p
+        u.FindWindowExW.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wintypes.LPCWSTR, wintypes.LPCWSTR]
+        u.SendMessageW.restype = ctypes.c_ssize_t
+        u.SendMessageW.argtypes = [ctypes.c_void_p, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        u.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
+
+        def hijo(padre, clase):
+            return u.FindWindowExW(padre, None, clase, None) if padre else None
+        tray = u.FindWindowW("Shell_TrayWnd", None)
+        barras = (hijo(hijo(hijo(tray, "TrayNotifyWnd"), "SysPager"), "ToolbarWindow32"),
+                  hijo(u.FindWindowW("NotifyIconOverflowWindow", None), "ToolbarWindow32"))
+        r = wintypes.RECT()
+        for b in barras:
+            if b and u.GetClientRect(b, ctypes.byref(r)):
+                for x in range(0, r.right, 4):
+                    for y in range(0, r.bottom, 4):
+                        u.SendMessageW(b, 0x0200, 0, (y << 16) | x)  # WM_MOUSEMOVE
+    except Exception:  # noqa: BLE001 — limpiar es un extra: nunca debe impedir instalar
+        pass
+
+
 def _barra_oscura(widget):
     """Barra de título oscura (Windows 10 20H1+ / 11). Si no se puede, queda la clara."""
     try:
@@ -488,6 +519,9 @@ class Instalacion:
             k.ResetEvent(ctypes.c_void_p(h))  # que la copia nueva no lo encuentre encendido al abrir
             k.CloseHandle(ctypes.c_void_p(h))
         time.sleep(0.8)
+        # Lo que se cerró a la fuerza (versiones viejas que no atienden el evento, o una copia colgada) deja su
+        # ícono junto al reloj hasta que se le pasa el mouse: se limpia aquí
+        _limpiar_bandeja()
 
     @staticmethod
     def _reintentar(fn, segundos=10):
@@ -1076,7 +1110,7 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.1",
+    version="1.3.2",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
     acento="#7c5cff",
