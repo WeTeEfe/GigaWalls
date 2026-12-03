@@ -13,9 +13,9 @@ También muestra las novedades: CHANGELOG.md va dentro del .exe («## versión �
 «Novedades…» en la bandeja abre el historial y la copia instalada avisa una vez cuando cambió de versión.
 
 Este archivo es idéntico en todas las apps de GigaTech que se instalan: lo único que cambia es lo que va
-debajo de «Propio de esta app» (subclases y INSTALACION = Instalacion(...)). Si se corrige la parte común
-de uno, copiarla a los demás (Nocturna, NocturnaPlayer, AnimeWalls, Supervisor, TG Downloader, GigaPlacas,
-GigaPower, Grabador de pantalla).
+debajo de «Propio de esta app» (subclases y INSTALACION = Instalacion(...)). La parte común se edita en
+D:\\Proyectos\\Compartido\\instalacion.py y se reparte con «python sincronizar.py --aplicar» (o, si se corrigió
+en una app, «python sincronizar.py --desde <esa copia>»).
 """
 import os
 import shutil
