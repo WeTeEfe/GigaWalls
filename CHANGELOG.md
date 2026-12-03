@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.3 — 02/12/2026
+- Si al actualizar un archivo del programa queda abierto por otro programa, el aviso dice cuál es (nombre y número de proceso) para cerrarlo, en vez de pedir reiniciar la PC.
+
 ## 1.3.2 — 28/11/2026
 - Si al actualizar hay que cerrar a la fuerza una versión vieja de GigaWalls (las anteriores no siempre salían solas), su ícono junto al reloj ya no queda como «fantasma»: el instalador limpia la bandeja.
 

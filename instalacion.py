@@ -45,6 +45,74 @@ def _q(texto):
     return str(texto).replace("'", "''")
 
 
+def _quien_usa(rutas, maximo=4000):
+    """Qué programas tienen abiertos estos archivos (o los de dentro de estas carpetas), con el Restart Manager de
+    Windows: el mismo servicio al que preguntan los instaladores antes de reemplazar un archivo. No necesita
+    administrador y encuentra también procesos de fuera de la carpeta (un antivirus, la vista previa del
+    Explorador). Devuelve [(pid, nombre, ruta del .exe o "")], sin este proceso ni su lanzador."""
+    import ctypes
+    from ctypes import wintypes
+    archivos = []
+    for r in rutas:
+        if os.path.isdir(r):
+            for raiz, _c, nombres in os.walk(r):
+                archivos.extend(os.path.join(raiz, n) for n in nombres)
+        elif os.path.exists(r):
+            archivos.append(r)
+    archivos = archivos[:maximo]
+    if not archivos:
+        return []
+
+    class _Proc(ctypes.Structure):
+        _fields_ = [("pid", wintypes.DWORD), ("inicio", wintypes.FILETIME), ("nombre", ctypes.c_wchar * 256),
+                    ("servicio", ctypes.c_wchar * 64), ("tipo", ctypes.c_int), ("estado", wintypes.ULONG),
+                    ("sesion", wintypes.DWORD), ("reiniciable", wintypes.BOOL)]
+    try:
+        rm = ctypes.WinDLL("rstrtmgr")
+    except OSError:
+        return []
+    sesion = wintypes.DWORD()
+    clave = ctypes.create_unicode_buffer(64)
+    if rm.RmStartSession(ctypes.byref(sesion), 0, clave) != 0:
+        return []
+    res = []
+    try:
+        lista = (ctypes.c_wchar_p * len(archivos))(*archivos)
+        if rm.RmRegisterResources(sesion, len(archivos), lista, 0, None, 0, None) != 0:
+            return []
+        hace_falta, n, motivo = wintypes.UINT(0), wintypes.UINT(0), wintypes.DWORD()
+        datos = None
+        for _ in range(3):  # la lista puede crecer entre una llamada y otra
+            n = wintypes.UINT(hace_falta.value)
+            datos = (_Proc * max(1, n.value))()
+            e = rm.RmGetList(sesion, ctypes.byref(hace_falta), ctypes.byref(n), datos, ctypes.byref(motivo))
+            if e == 0:
+                break
+            if e != 234:  # ERROR_MORE_DATA
+                return []
+        else:
+            return []
+        propios = {os.getpid(), os.getppid()}
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = ctypes.c_void_p
+        for i in range(n.value):
+            p = datos[i]
+            if p.pid in propios:
+                continue
+            ruta = ""
+            h = k.OpenProcess(0x1000, False, p.pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if h:
+                buf = ctypes.create_unicode_buffer(1024)
+                largo = wintypes.DWORD(1024)
+                if k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, buf, ctypes.byref(largo)):
+                    ruta = buf.value
+                k.CloseHandle(ctypes.c_void_p(h))
+            res.append((p.pid, p.nombre.strip() or os.path.basename(ruta) or f"proceso {p.pid}", ruta))
+    finally:
+        rm.RmEndSession(sesion)
+    return res
+
+
 def _version(texto):
     try:
         return tuple(int(p) for p in str(texto).split("."))
@@ -572,6 +640,13 @@ class Instalacion:
                     os.replace(destino, origen)
                 except OSError:
                     pass
+            quienes = _quien_usa(rutas)
+            if quienes:
+                nombres = ", ".join(f"{n} (PID {pid})" for pid, n, _r in quienes[:4])
+                raise self.Trabado(
+                    f"No se pudo reemplazar {self.titulo}: {'lo tiene' if len(quienes) == 1 else 'lo tienen'} "
+                    f"abierto {nombres}. Ciérralo (o termínalo desde el Administrador de tareas) y vuelve a abrir "
+                    f"el instalador; tu versión actual sigue intacta.\n\nDetalle: {e}") from e
             raise self.Trabado(
                 f"Una copia de {self.titulo} quedó trabada y Windows no deja reemplazar sus archivos. "
                 f"Reinicia la PC y vuelve a abrir el instalador; tu versión actual sigue intacta.\n\n"
@@ -1110,7 +1185,7 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.2",
+    version="1.3.3",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
     acento="#7c5cff",
