@@ -1238,12 +1238,13 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.4",
+    version="1.3.5",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
     acento="#7c5cff",
     conserva="Tus ajustes y tu biblioteca",
     modo="carpeta",                  # Release = instalador (instalador.py); la app instalada es una carpeta
     nota_desinstalar="Los videos de tu biblioteca (Videos\\GigaWalls) no se borran.",
-    repo="WeTeEfe/GigaWalls",        # las copias instaladas se actualizan desde sus Releases
+    repo="WeTeEfe/GigaWalls-releases",  # público, solo README e instaladores: las copias instaladas se actualizan
+                                      # desde sus Releases (el repo del código puede ser privado)
 )

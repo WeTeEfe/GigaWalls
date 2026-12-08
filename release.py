@@ -7,8 +7,9 @@
   4. Repite la prueba con la app ya compilada (detecta lo que falte en el empaquetado) y revisa el paquete
      del instalador (--probar).
   5. Copia el instalador a Desktop\\Release y guarda la versión en git (commit + etiqueta).
-  6. Sube el código a GitHub (WeTeEfe/GigaWalls) y publica el instalador en Releases: desde ahí se
-     actualizan solas las copias instaladas («Buscar actualizaciones»).
+  6. Sube el código a su repo (WeTeEfe/GigaWalls) y publica el instalador en Releases del repo público de
+     descargas (WeTeEfe/GigaWalls-releases, solo README e instaladores): desde ahí se actualizan solas las copias
+     instaladas («Buscar actualizaciones»). Mientras dure la transición (TAMBIEN_REPO_VIEJO), también en el viejo.
 
 Si algo falla se detiene, deja la versión como estaba y no toca Release.
 Uso: python release.py [versión]   (o doble clic en release.bat)
@@ -23,6 +24,12 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 INSTALACION = os.path.join(AQUI, "instalacion.py")
 EXE = os.path.join(AQUI, "portable", "GigaWalls", "GigaWalls.exe")       # la app (carpeta)
 INSTALADOR = os.path.join(AQUI, "instalador", "GigaWalls.exe")          # lo que va a Release
+# Dónde se publican los instaladores (lo mismo que repo= en instalacion.py). Desde la 1.3.5 es un repo público aparte,
+# para que el del código pueda ser privado. Las copias hasta la 1.3.4 buscan en el repo del código: mientras alguna
+# PC siga en esas versiones se publica también ahí. Poner False cuando el repo del código pase a privado.
+REPO_DESCARGAS = "WeTeEfe/GigaWalls-releases"
+REPO_CODIGO = "WeTeEfe/GigaWalls"
+TAMBIEN_REPO_VIEJO = True
 RELEASE = os.path.join(os.path.expanduser("~"), "Desktop", "Release", "GigaWalls.exe")
 PATRON = re.compile(r'(\n    version=")(\d+(?:\.\d+)*)(",)')
 
@@ -128,8 +135,8 @@ def notas(version):
 
 
 def publicar_github(version):
-    """Sube el código y crea la versión en GitHub Releases con el instalador (GigaWalls.exe): es lo que
-    descarga «Buscar actualizaciones» en las PCs donde está instalado."""
+    """Sube el código a su repo y crea la versión con el instalador (GigaWalls.exe) en Releases del repo de
+    descargas (y del viejo durante la transición): es lo que descarga «Buscar actualizaciones»."""
     def correr(*args):
         r = subprocess.run(args, cwd=AQUI, capture_output=True, text=True, encoding="utf-8")
         if r.returncode:
@@ -142,8 +149,9 @@ def publicar_github(version):
     with open(archivo, "w", encoding="utf-8") as f:
         f.write(notas(version) + "\n")
     try:
-        print(correr("gh", "release", "create", f"v{version}", INSTALADOR, "--title", f"GigaWalls {version}",
-                     "--notes-file", archivo, "--latest"))
+        for repo in [REPO_DESCARGAS] + ([REPO_CODIGO] if TAMBIEN_REPO_VIEJO else []):
+            print(correr("gh", "release", "create", f"v{version}", INSTALADOR, "--repo", repo,
+                         "--title", f"GigaWalls {version}", "--notes-file", archivo, "--latest"))
     finally:
         os.remove(archivo)
 

@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.5 — 08/12/2026
+- Las actualizaciones se descargan ahora de github.com/WeTeEfe/GigaWalls-releases, una página pública solo con los instaladores.
+
 ## 1.3.4 — 08/12/2026
 - Al iniciar sesión en Windows arranca enseguida, con una tarea programada, en vez de esperar su turno detrás de los demás programas de inicio.
 
