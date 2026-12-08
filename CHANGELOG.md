@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.4 — 08/12/2026
+- Al iniciar sesión en Windows arranca enseguida, con una tarea programada, en vez de esperar su turno detrás de los demás programas de inicio.
+
 ## 1.3.3 — 02/12/2026
 - Si al actualizar un archivo del programa queda abierto por otro programa, el aviso dice cuál es (nombre y número de proceso) para cerrarlo, en vez de pedir reiniciar la PC.
 

@@ -518,8 +518,37 @@ class Instalacion:
             return (0,)
 
     # ---------- arranque con Windows ----------
+    # Con una tarea programada «al iniciar sesión» (\GigaTech\<titulo>), no con la clave Run: lo de Run lo lanza
+    # Windows de a uno, esperando a cada programa, y los últimos de la cola salían ~30 s después de entrar. La tarea
+    # arranca enseguida y en paralelo. Prioridad 4 = normal (la 7 por defecto de las tareas deja al programa con CPU
+    # y disco de segundo plano). Si la tarea no se puede crear, se usa la clave Run como antes.
+    TAREA_CARPETA = "\\GigaTech\\"
+
     @property
-    def inicia_con_windows(self):
+    def _tarea_nombre(self):
+        return self.TAREA_CARPETA + self.titulo
+
+    @staticmethod
+    def _ps_ok(script):
+        """PowerShell sin ventana; True si terminó sin error."""
+        try:
+            r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                                "$ErrorActionPreference='Stop'; try { " + script + " } catch { exit 1 }"],
+                               creationflags=CREATE_NO_WINDOW, capture_output=True, timeout=30)
+            return r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    @property
+    def tiene_tarea(self):
+        try:
+            return subprocess.run(["schtasks", "/Query", "/TN", self._tarea_nombre], creationflags=CREATE_NO_WINDOW,
+                                  capture_output=True, timeout=15).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    @property
+    def _en_run(self):
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
                 winreg.QueryValueEx(k, self.valor_run)
@@ -527,10 +556,14 @@ class Instalacion:
         except OSError:
             return False
 
+    @property
+    def inicia_con_windows(self):
+        return self._en_run or self.tiene_tarea
+
     def comando_inicio(self, exe=None):
         return f'"{exe or self.ruta_actual}" {self.arg_inicio}'.strip()
 
-    def iniciar_con_windows(self, si, exe=None):
+    def _clave_run(self, si, exe=None):
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
             if si:
                 winreg.SetValueEx(k, self.valor_run, 0, winreg.REG_SZ, self.comando_inicio(exe))
@@ -539,6 +572,26 @@ class Instalacion:
                     winreg.DeleteValue(k, self.valor_run)
                 except OSError:
                     pass
+
+    def iniciar_con_windows(self, si, exe=None):
+        carpeta, nombre = _q(self.TAREA_CARPETA), _q(self.titulo)
+        if not si:
+            self._ps_ok(f"Unregister-ScheduledTask -TaskPath '{carpeta}' -TaskName '{nombre}' -Confirm:$false")
+            return self._clave_run(False)
+        exe = exe or self.ruta_actual
+        argumentos = f"-Argument '{_q(self.arg_inicio)}' " if self.arg_inicio else ""
+        creada = self._ps_ok(
+            "$u = \"$env:USERDOMAIN\\$env:USERNAME\"; "
+            f"$a = New-ScheduledTaskAction -Execute '{_q(exe)}' {argumentos}"
+            f"-WorkingDirectory '{_q(os.path.dirname(exe))}'; "
+            "$t = New-ScheduledTaskTrigger -AtLogOn -User $u; "
+            "$p = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Limited; "
+            "$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries "
+            "-ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 4 -MultipleInstances IgnoreNew; "
+            f"Register-ScheduledTask -TaskPath '{carpeta}' -TaskName '{nombre}' -Action $a -Trigger $t "
+            f"-Principal $p -Settings $s -Description '{_q(self.titulo)} · GigaTech, al iniciar sesión' "
+            "-Force | Out-Null")
+        self._clave_run(not creada, exe)   # con la tarea se quita la clave Run (si no, arrancaría dos veces)
 
     # ---------- instalar ----------
     @property
@@ -1185,7 +1238,7 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.3",
+    version="1.3.4",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
     acento="#7c5cff",
