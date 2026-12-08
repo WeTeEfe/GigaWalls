@@ -54,30 +54,69 @@ def restaurar_ventanas():
     _barra_tareas(_DESHACER_MINIMIZAR)
 
 
-def _find_workerw():
+def _find_workerw(respaldo=False):
     """Devuelve el HWND del WorkerW que queda detras de los iconos, o None si el escritorio del
-    Explorador todavia no existe (inicio de sesion, o el Explorador se esta reiniciando)."""
+    Explorador todavia no existe (inicio de sesion, o el Explorador se esta reiniciando).
+
+    Con `respaldo`, si esa capa no aparece se devuelve Progman: ahi el video comparte padre con los
+    iconos y hay que dejarlo debajo de ellos (ver _al_fondo). Sin respaldo nunca se devuelve Progman:
+    al iniciar sesion GigaWalls puede arrancar antes que el escritorio, y antes se incrustaba en
+    Progman ENCIMA de los iconos (no se veian y el clic derecho del escritorio dejaba de funcionar)."""
     progman = user32.FindWindowW("Progman", None)
     if not progman:
         return None
+    for wparam, lparam in ((0xD, 1), (0, 0)):
+        workerw = _buscar_workerw(progman, wparam, lparam)
+        if workerw:
+            return workerw
+    if user32.FindWindowExW(progman, None, "SHELLDLL_DefView", None):
+        # Windows 11 24H2+: los iconos se quedan en Progman y el WorkerW del fondo va dentro, debajo
+        workerw = user32.FindWindowExW(progman, None, "WorkerW", None)
+        if workerw:
+            return workerw
+        return progman if respaldo else None
+    return None  # aun no hay capa de iconos: el escritorio esta a medio crear
+
+
+def _buscar_workerw(progman, wparam, lparam):
+    """Pide al Explorador separar los iconos de Progman (mensaje 0x052C) y devuelve el WorkerW que
+    queda detras de ellos, o None. En algunas PCs con Windows 10 solo funciona con (0xD, 1)."""
     result = wintypes.DWORD()
-    user32.SendMessageTimeoutW(progman, 0x052C, 0, 0, 0, 1000, ctypes.byref(result))
+    user32.SendMessageTimeoutW(progman, 0x052C, wparam, lparam, 0, 1000, ctypes.byref(result))
 
     found = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def enum(hwnd, _):
-        if user32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None):
-            # el WorkerW hermano siguiente es el que hay que usar
+        if hwnd != progman and user32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None):
+            # los iconos ya pasaron a un WorkerW propio: el WorkerW hermano siguiente es el del fondo
             found.append(user32.FindWindowExW(None, hwnd, "WorkerW", None))
         return True
 
     user32.EnumWindows(enum, 0)
-    if not found:  # aun no hay capa de iconos: el escritorio esta a medio crear
-        return None
-    workerw = next((h for h in found if h), None)
-    # Windows 11 24H2+: el WorkerW queda dentro de Progman
-    return workerw or user32.FindWindowExW(progman, None, "WorkerW", None) or progman
+    return next((h for h in found if h), None)
+
+
+_SWP_FONDO = 0x0001 | 0x0002 | 0x0010 | 0x0200  # NOSIZE | NOMOVE | NOACTIVATE | NOOWNERZORDER
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.GetWindow.restype = wintypes.HWND
+user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+
+
+def _al_fondo(hwnd):
+    """Manda la ventana al fondo entre sus hermanas (debajo de la capa de iconos si comparten padre)."""
+    user32.SetWindowPos(hwnd, wintypes.HWND(1), 0, 0, 0, 0, _SWP_FONDO)  # HWND_BOTTOM
+
+
+def _tapa_iconos(hwnd):
+    """True si la ventana quedo por encima de SHELLDLL_DefView (su hermana) en el orden Z."""
+    h = user32.GetWindow(hwnd, 2)  # GW_HWNDNEXT: las que estan debajo
+    while h:
+        if _class_name(h) == "SHELLDLL_DefView":
+            return True
+        h = user32.GetWindow(h, 2)
+    return False
 
 
 class _MONITORINFO(ctypes.Structure):
@@ -222,6 +261,7 @@ def _embed(widget, screen, workerw):
     user32.SetParent(widget.hwnd, workerw)
     widget.setGeometry(geo.x() - virtual.x(), geo.y() - virtual.y(), geo.width(), geo.height())
     widget.show()
+    _al_fondo(widget.hwnd)
 
 
 class _ScreenWallpaper(QVideoWidget):
@@ -269,6 +309,9 @@ class DesktopWallpaper:
         self._player = None
         self._path = None
         self._workerw = None  # None con _path puesto: fondo pendiente, el escritorio aun no esta listo
+        self._en_progman = False  # respaldo: incrustado en Progman junto a los iconos (ver _find_workerw)
+        self._esperando_desde = None  # desde cuando se espera la capa del fondo del escritorio
+        self._busqueda = 0.0  # ultima vez que se busco la capa correcta estando en Progman
         self._sink = None  # recibe los fotogramas del reproductor; de aqui se reparten a las pantallas
         self._visible = []  # pantallas de video a las que se les reparten fotogramas (las que se ven)
         self._paused_by_user = False
@@ -299,6 +342,7 @@ class DesktopWallpaper:
         self.registro = lambda texto: None  # main lo conecta a crash.log
 
     SIN_FOTOGRAMAS = 8  # segundos reproduciendo sin recibir imagen antes de rearmar
+    ESPERA_ESCRITORIO = 20  # segundos esperando la capa del fondo antes de usar Progman de respaldo
 
     def _hook_screens(self):
         if self._hooked:
@@ -333,7 +377,19 @@ class DesktopWallpaper:
         self.stop()
         self._hook_screens()
         self._path = path
-        workerw = self._workerw = _find_workerw()
+        workerw = _find_workerw()
+        if workerw:
+            self._esperando_desde = None
+        else:
+            ahora = time.monotonic()
+            if self._esperando_desde is None:
+                self._esperando_desde = ahora
+            elif ahora - self._esperando_desde > self.ESPERA_ESCRITORIO:
+                workerw = _find_workerw(respaldo=True)
+        self._workerw = workerw
+        self._en_progman = bool(workerw) and _class_name(workerw) == "Progman"
+        if self._en_progman:
+            self.registro("El escritorio no creó la capa del fondo: se usa Progman, debajo de los iconos")
         if not workerw:
             # Sin escritorio (el Explorador aun no arranco o se esta reiniciando) no hay donde incrustar
             # el video: se deja pendiente y _check_fullscreen lo reintenta cada 2 s.
@@ -512,6 +568,14 @@ class DesktopWallpaper:
         if self._path and not self._desktop_alive():
             self._rebuild()
             return
+        if self._en_progman and self._path and time.monotonic() - self._busqueda > 2:
+            self._busqueda = time.monotonic()
+            if _find_workerw():  # ya aparecio la capa correcta: mudarse ahi
+                self._rebuild()
+                return
+            for w in self._videos + self._stills:  # que nunca quede encima de los iconos
+                if _tapa_iconos(w.hwnd):
+                    _al_fondo(w.hwnd)
         if not self._videos:
             return
         if self.gpu_perdida:  # el decodificador perdió la tarjeta de video: rearmar antes de que se trabe

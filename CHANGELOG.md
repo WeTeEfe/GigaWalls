@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.6 — 08/12/2026
+- Arreglado: al encender la PC, el fondo animado podía quedar encima de los iconos del escritorio y el clic derecho del escritorio dejaba de funcionar. Ahora espera a que el escritorio esté listo y se coloca siempre detrás de los iconos.
+
 ## 1.3.5 — 08/12/2026
 - Las actualizaciones se descargan ahora de github.com/WeTeEfe/GigaWalls-releases, una página pública solo con los instaladores.
 

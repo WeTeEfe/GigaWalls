@@ -218,6 +218,31 @@ def run(main, out_path):
         return "sin imagen 8 s o GPU perdida → se rearma (máx. 3 cada 5 min)"
     check("recuperación del fondo", recuperacion)
 
+    def capa_del_fondo():
+        # 08/12/2026: al iniciar sesión antes que el escritorio, el video se incrustó en Progman ENCIMA
+        # de los iconos y el clic derecho del escritorio dejó de funcionar
+        import desktop as d
+        from PySide6.QtWidgets import QWidget
+        workerw = d._find_workerw()
+        if workerw and d._class_name(workerw) == "Progman":
+            raise RuntimeError("sin respaldo devolvió Progman (taparía los iconos)")
+        progman = d.user32.FindWindowW("Progman", None)
+        prueba = QWidget()
+        prueba.setWindowFlags(d.Qt.FramelessWindowHint)
+        hwnd = int(prueba.winId())
+        try:
+            d.user32.SetParent(hwnd, progman)
+            prueba.setGeometry(0, 0, 1, 1)
+            prueba.show()
+            d._al_fondo(hwnd)
+            if d._tapa_iconos(hwnd):
+                raise RuntimeError("una ventana en Progman quedó encima de los iconos")
+        finally:
+            prueba.hide()
+            prueba.deleteLater()
+        return f"capa {d._class_name(workerw) if workerw else 'pendiente'}, nunca encima de los iconos"
+    check("capa del fondo detrás de los iconos", capa_del_fondo)
+
     def actualizaciones():
         # lo mismo que hace la copia instalada: consulta GitHub en un hilo (prueba también el SSL del .exe)
         from instalacion import INSTALACION, _en_hilo
