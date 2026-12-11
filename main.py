@@ -2,6 +2,7 @@
 import ctypes
 import hashlib
 import json
+import random
 import os
 import shutil
 import sys
@@ -1338,7 +1339,12 @@ class MainWindow(QMainWindow):
         self.fav_only = QPushButton("★ Favoritos", objectName="toggle", checkable=True)
         self.fav_only.setToolTip("Mostrar solo tus favoritos")
         self.fav_only.toggled.connect(lambda _: self.refresh_library())
+        self.mezclar = QPushButton("🔀 Al azar", objectName="toggle", checkable=True)
+        self.mezclar.setToolTip("Muestra la biblioteca en orden al azar (cada vez que lo activas, un orden distinto)")
+        self.mezclar.setChecked(self.settings.get("mezclar", False))
+        self.mezclar.toggled.connect(self._set_mezclar)
         top.addWidget(self.lib_filter, 1)
+        top.addWidget(self.mezclar)
         top.addWidget(self.fav_only)
         lay.addLayout(top)
 
@@ -1379,6 +1385,14 @@ class MainWindow(QMainWindow):
         lay.addLayout(row)
         return w
 
+    _semilla = 0.5  # semilla del orden al azar de la biblioteca
+
+    def _set_mezclar(self, on):
+        self.settings["mezclar"] = on
+        save_settings(self.settings)
+        self._semilla = random.random()
+        self.refresh_library()
+
     def refresh_library(self):
         previous = self.library.currentItem().data(Qt.UserRole) if self.library.currentItem() else None
         self.library.clear()
@@ -1389,7 +1403,11 @@ class MainWindow(QMainWindow):
         shown = [p for p in paths
                  if (not self.fav_only.isChecked() or os.path.basename(p) in favs)
                  and text in library.display_name(p).lower()]
-        shown.sort(key=lambda p: (os.path.basename(p) not in favs, os.path.basename(p)))  # favoritos primero
+        if self.mezclar.isChecked():  # al azar, pero el mismo orden mientras no se vuelva a pedir
+            azar = {p: random.Random(f"{self._semilla}{os.path.basename(p)}").random() for p in shown}
+            shown.sort(key=lambda p: (os.path.basename(p) not in favs, azar[p]))
+        else:
+            shown.sort(key=lambda p: (os.path.basename(p) not in favs, os.path.basename(p)))  # favoritos primero
         for path in shown:
             star = "★ " if os.path.basename(path) in favs else ""
             item = QListWidgetItem(star + library.display_name(path))
@@ -1547,7 +1565,7 @@ class MainWindow(QMainWindow):
     def set_wallpaper(self, path, mostrar=False):
         """mostrar: lo eligió el usuario (no la rotación): se confirma y se deja ver el escritorio."""
         anterior = self.settings.get("current")
-        self.wallpaper.set_video(path)
+        self.wallpaper.set_video(path, fundido=True)
         self.settings["current"] = path
         save_settings(self.settings)
         self._update_now_playing()

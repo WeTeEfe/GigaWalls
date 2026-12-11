@@ -3,6 +3,10 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.8 — 11/12/2026
+- El cambio entre fondos ya no es brusco: el fondo anterior se desvanece suavemente sobre el nuevo.
+- Nuevo botón «🔀 Al azar» en la biblioteca: muestra tus videos en orden aleatorio (los favoritos siguen primero).
+
 ## 1.3.7 — 11/12/2026
 - Arreglado: al encender la PC podían abrirse dos copias de GigaWalls a la vez y el fondo nuevo quedaba tapado por el de la otra copia. Ahora solo se abre una.
 

@@ -334,6 +334,13 @@ class DesktopWallpaper:
             t.setInterval(ms)
             t.timeout.connect(self._check_fullscreen)
         self._vigia = None
+        # Fundido entre fondos: el último fotograma del fondo viejo queda encima y se desvanece
+        self._salientes = []   # imágenes fijas (ventanas) del fondo anterior, mientras se desvanecen
+        self._fundido_listo = False  # True: al llegar el primer fotograma nuevo arranca el desvanecimiento
+        self._fundiendo = None       # instante (monotonic) en que empezó el desvanecimiento
+        self._fade = QTimer()
+        self._fade.setInterval(16)
+        self._fade.timeout.connect(self._paso_fundido)
         # Vigilante: si el reproductor deja de entregar fotogramas (la tarjeta de video se reinició al
         # actualizar el driver, volver de suspensión...) se rearma todo. Antes el fondo quedaba congelado.
         self._ultimo_fotograma = time.monotonic()
@@ -373,7 +380,23 @@ class DesktopWallpaper:
         player._audio = audio  # evita que el GC lo destruya
         return player
 
-    def set_video(self, path):
+    DURACION_FUNDIDO = 0.8  # segundos
+
+    def _capturar(self):
+        """Último fotograma de cada pantalla de video: (pantalla, QImage)."""
+        out = []
+        for w in self._videos:
+            try:
+                img = w.videoSink().videoFrame().toImage()
+            except Exception:  # noqa: BLE001 - sin imagen simplemente no hay fundido
+                continue
+            if not img.isNull():
+                out.append((w.target_screen, img))
+        return out
+
+    def set_video(self, path, fundido=False):
+        """fundido: el cambio lo pidió el usuario o la rotación; el fondo viejo se desvanece en vez de cortarse."""
+        viejos = self._capturar() if fundido and self._videos else []
         self.stop()
         self._hook_screens()
         self._path = path
@@ -398,6 +421,11 @@ class DesktopWallpaper:
         primary_screen = QApplication.primaryScreen()
         screens = QApplication.screens()
         screens.sort(key=lambda s: s is not primary_screen)  # la principal primero
+        for screen, img in viejos:  # antes que los nuevos: estos quedan debajo (_embed los manda al fondo)
+            try:
+                self._salientes.append(_StillWallpaper(screen, workerw, img))
+            except Exception as e:  # noqa: BLE001
+                self.registro(f"No se pudo preparar el fundido: {e}")
         still = None if self.all_screens else _first_frame(path)
         for screen in screens:
             if self.all_screens or screen is primary_screen or still is None:
@@ -420,9 +448,47 @@ class DesktopWallpaper:
         self._player.play()
         self._paused_by_user = False
         self._timer.start()
+        if self._salientes:
+            self._fundido_listo = True
+            QTimer.singleShot(2500, self._iniciar_fundido)  # si el nuevo video tarda, no dejar el viejo congelado
+
+    def _iniciar_fundido(self):
+        if not self._salientes or self._fundiendo is not None:
+            return
+        self._fundido_listo = False
+        for w in self._salientes:
+            try:
+                user32.SetWindowLongW(w.hwnd, -20, user32.GetWindowLongW(w.hwnd, -20) | 0x80000)  # WS_EX_LAYERED
+                user32.SetLayeredWindowAttributes(w.hwnd, 0, 255, 2)  # LWA_ALPHA
+            except Exception:  # noqa: BLE001
+                pass
+        self._fundiendo = time.monotonic()
+        self._fade.start()
+
+    def _paso_fundido(self):
+        t = (time.monotonic() - (self._fundiendo or 0)) / self.DURACION_FUNDIDO
+        if t >= 1:
+            self._quitar_salientes()
+            return
+        alfa = int(255 * (1 - t * t * (3 - 2 * t)))  # suavizado (entra y sale despacio)
+        for w in self._salientes:
+            try:
+                user32.SetLayeredWindowAttributes(w.hwnd, 0, alfa, 2)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _quitar_salientes(self):
+        self._fade.stop()
+        for w in self._salientes:
+            w.hide()
+            w.deleteLater()
+        self._salientes = []
+        self._fundido_listo = False
+        self._fundiendo = None
 
     def stop(self):
         self._timer.stop()
+        self._quitar_salientes()
         # Orden de cierre: cortar el reenvio de fotogramas, parar el reproductor y soltar la salida
         # de video ANTES de destruir los widgets; el reproductor se libera despues (deleteLater),
         # no en medio de una decodificacion.
@@ -518,6 +584,9 @@ class DesktopWallpaper:
                     return
         for w in self._visible:
             w.videoSink().setVideoFrame(frame)
+        if self._fundido_listo:  # ya hay imagen nueva debajo: se desvanece el fondo viejo
+            QTimer.singleShot(60, self._iniciar_fundido)
+            self._fundido_listo = False
 
     def _desktop_alive(self):
         """False si el Explorador se reinicio: al morir destruye su escritorio y, con el, nuestras

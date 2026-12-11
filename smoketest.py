@@ -243,6 +243,66 @@ def run(main, out_path):
         return f"capa {d._class_name(workerw) if workerw else 'pendiente'}, nunca encima de los iconos"
     check("capa del fondo detrás de los iconos", capa_del_fondo)
 
+    def fundido():
+        # 11/12/2026: el cambio entre fondos era un corte seco; ahora el viejo se desvanece sobre el nuevo
+        import time as _t
+        import desktop as d
+        from PySide6.QtCore import QEventLoop, QTimer
+        vids = main.library.videos(main.LIBRARY)
+        if len(vids) < 2:
+            return "omitido (hacen falta 2 videos en la biblioteca)"
+
+        def esperar(ms):
+            loop = QEventLoop()
+            QTimer.singleShot(ms, loop.quit)
+            loop.exec()
+        w = d.DesktopWallpaper()
+        try:
+            w.set_video(vids[0])
+            esperar(2000)
+            w.set_video(vids[1], fundido=True)
+            if not w._salientes:
+                raise RuntimeError("no se preparó el fondo viejo para desvanecerlo")
+            esperar(1000)
+            if w._fundiendo is None:
+                raise RuntimeError("el desvanecimiento no arrancó con el primer fotograma nuevo")
+            esperar(1500)
+            if w._salientes or w._fade.isActive():
+                raise RuntimeError("el fondo viejo no se retiró al terminar el desvanecimiento")
+            if not w.active:
+                raise RuntimeError("el fondo nuevo no quedó activo")
+            w.set_video(vids[0], fundido=True)  # cambio y luego otro enseguida: no debe dejar restos
+            w.set_video(vids[1], fundido=True)
+            esperar(200)
+            w.stop()
+            if w._salientes:
+                raise RuntimeError("stop() dejó ventanas del fundido")
+        finally:
+            w.stop()
+        return "el fondo viejo se desvanece sobre el nuevo y se retira solo"
+    check("fundido entre fondos", fundido)
+
+    def biblioteca_al_azar():
+        win = state.get("win")
+        if win is None:
+            return "omitido"
+        win.mezclar.setChecked(False)
+        win.refresh_library()
+        orden = [win.library.item(i).data(main.Qt.UserRole) for i in range(win.library.count())]
+        distintos = 0
+        for _ in range(3):
+            win.mezclar.setChecked(False)
+            win.mezclar.setChecked(True)
+            azar = [win.library.item(i).data(main.Qt.UserRole) for i in range(win.library.count())]
+            if sorted(azar) != sorted(orden):
+                raise RuntimeError("al mezclar cambió qué videos se muestran")
+            distintos += azar != orden
+        win.mezclar.setChecked(False)
+        if len(orden) > 3 and not distintos:
+            raise RuntimeError("el orden al azar salió igual al alfabético 3 veces")
+        return f"{len(orden)} videos, orden distinto en {distintos} de 3 intentos"
+    check("biblioteca al azar", biblioteca_al_azar)
+
     def actualizaciones():
         # lo mismo que hace la copia instalada: consulta GitHub en un hilo (prueba también el SSL del .exe)
         from instalacion import INSTALACION, _en_hilo
