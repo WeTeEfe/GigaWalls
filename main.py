@@ -1882,14 +1882,36 @@ def selftest(out_path, video=None):
 def already_running():
     """Si ya hay una instancia devuelve True y, salvo en un arranque con Windows (--minimized), le
     pide que muestre su ventana."""
-    sock = QLocalSocket()
-    sock.connectToServer(APP_NAME)
-    if sock.waitForConnected(300):
+    def avisar(espera):
+        sock = QLocalSocket()
+        sock.connectToServer(APP_NAME)
+        if sock.waitForConnected(espera):
+            if "--minimized" not in sys.argv:
+                sock.write(b"show")
+                sock.waitForBytesWritten(300)
+            return True
+        return False
+
+    if avisar(300):
+        return True
+    # El servidor local se abre cuando termina de cargar la ventana (varios segundos al iniciar Windows).
+    # Si la tarea programada y la clave Run lanzan la app a la vez, ambas copias miraban antes de que
+    # ninguna lo tuviera abierto y las dos seguían: cada una ponía su fondo y el viejo tapaba al nuevo.
+    # El mutex es atómico: solo una copia lo crea.
+    global _mutex_instancia
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    _mutex_instancia = k32.CreateMutexW(None, False, f"Local\\{APP_NAME}_instancia_unica")
+    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS: otra copia ya arrancó pero aún no escucha
         if "--minimized" not in sys.argv:
-            sock.write(b"show")
-            sock.waitForBytesWritten(300)
+            for _ in range(10):  # el usuario la abrió a mano: se espera a que la otra esté lista para mostrarla
+                if avisar(500):
+                    break
         return True
     return False
+
+
+_mutex_instancia = None  # se mantiene abierto mientras viva el proceso
 
 
 def set_dark_title_bar(hwnd):
