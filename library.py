@@ -85,11 +85,24 @@ def rotation_pool(all_paths, favorites):
     return favs if len(favs) >= 2 else list(all_paths)
 
 
-def pick_next(all_paths, favorites, current=None):
-    """Video al azar del conjunto de rotación, distinto del actual si hay más de uno."""
+def pick_next(all_paths, favorites, current=None, vistos=None):
+    """Video al azar del conjunto de rotación, como una baraja: salen todos una vez antes de repetir.
+    `vistos` (nombres de archivo ya mostrados en esta vuelta) se actualiza aquí; quien llama lo guarda."""
+    vistos = [] if vistos is None else vistos
     pool = rotation_pool(all_paths, favorites)
-    options = [p for p in pool if p != current] or pool
-    return random.choice(options) if options else None
+    otros = [p for p in pool if p != current]
+    if not otros:
+        return pool[0] if pool else None
+    if current and os.path.basename(current) not in vistos:  # el que está puesto ya se vio
+        vistos.append(os.path.basename(current))
+    ya = set(vistos)
+    options = [p for p in otros if os.path.basename(p) not in ya]
+    if not options:  # vuelta completa: se baraja de nuevo, sin repetir el actual
+        vistos.clear()  # el actual entra en la vuelta nueva, solo que no de inmediato
+        options = otros
+    choice = random.choice(options)
+    vistos.append(os.path.basename(choice))
+    return choice
 
 
 def unique_dest(folder, filename):

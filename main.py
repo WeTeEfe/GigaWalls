@@ -823,7 +823,8 @@ class MainWindow(QMainWindow):
         if auto and self._busy:  # no cambiar a mitad de una conversión
             return
         paths = library.videos(LIBRARY)
-        choice = library.pick_next(paths, self.settings.get("favorites", []), self.settings.get("current"))
+        choice = library.pick_next(paths, self.settings.get("favorites", []), self.settings.get("current"),
+                                   self.settings.setdefault("vistos", []))
         if not choice:
             self.status.showMessage("No hay videos en la biblioteca", 4000)
         elif choice != self.settings.get("current"):
@@ -2158,7 +2159,8 @@ def main():
             settings.pop("current", None)
         save_settings(settings)
     if settings.get("rotation") == -1:  # "Rotar al iniciar": elegir otro video en cada arranque
-        choice = library.pick_next(library.videos(LIBRARY), settings.get("favorites", []), settings.get("current"))
+        choice = library.pick_next(library.videos(LIBRARY), settings.get("favorites", []), settings.get("current"),
+                                   settings.setdefault("vistos", []))
         if choice:
             settings["current"] = choice
             save_settings(settings)

@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.10 — 19/12/2026
+- La rotación de fondos ahora funciona como una baraja: salen todos al azar antes de repetir ninguno, aunque reinicies la PC.
+
 ## 1.3.9 — 19/12/2026
 - Arreglado: la casilla «Abrir al encender la PC» ahora reconoce el arranque programado y ya no deja GigaWalls registrado dos veces en el inicio de Windows.
 
