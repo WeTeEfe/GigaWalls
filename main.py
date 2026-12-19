@@ -1776,6 +1776,8 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _autostart_enabled():
+        if FROZEN:  # el .exe arranca con la tarea programada (o con la clave Run si no se pudo crear)
+            return INSTALACION.inicia_con_windows
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
                 winreg.QueryValueEx(k, APP_NAME)
@@ -1785,6 +1787,9 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _set_autostart(on):
+        if FROZEN:  # la misma vía que el instalador: así no quedan la tarea y la clave Run a la vez
+            INSTALACION.iniciar_con_windows(on)
+            return
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
             if on:
                 winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, launch_command())
@@ -1825,7 +1830,10 @@ def refresh_autostart():
                     stale.append(name)
             for name in stale:
                 winreg.DeleteValue(k, name)
-            if winreg.QueryValueEx(k, APP_NAME)[0] != launch_command():
+            winreg.QueryValueEx(k, APP_NAME)  # sin entrada en Run no hay nada más que revisar
+            if FROZEN and INSTALACION.tiene_tarea:  # ya arranca con la tarea: la clave Run sobra
+                winreg.DeleteValue(k, APP_NAME)
+            elif winreg.QueryValueEx(k, APP_NAME)[0] != launch_command():
                 winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, launch_command())
     except (OSError, IndexError):
         pass  # no está activado
