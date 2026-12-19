@@ -69,10 +69,15 @@ APP_NAME = "AnimeWalls"
 ASSETS = os.path.join(RES, "assets")
 ICON_PATH = os.path.join(ASSETS, "gigawalls.ico")
 ICON_SIZE = QSize(300, 169)
-NOW_THUMB = QSize(206, 100)  # miniatura de la tarjeta "En tu escritorio"
+NOW_THUMB = QSize(206, 76)  # miniatura de la tarjeta "En tu escritorio"
 # Accesos rápidos de la barra lateral: (texto visible, término que se busca en los sitios)
 PREVIEW_DIR = os.path.join(tempfile.gettempdir(), "GigaWalls_previews")
 # Opciones de rotación automática: (texto, minutos). 0 = sin rotar, -1 = al iniciar la app
+TRANSICIONES = (("Transición: fundido", "fundido"), ("Transición: deslizar", "deslizar"),
+                ("Transición: cortinilla", "cortinilla"), ("Transición: círculo", "circulo"),
+                ("Transición: mosaico", "mosaico"), ("Transición: panal", "panal"),
+                ("Transición: al azar", "azar"),
+                ("Sin transición", "ninguna"))
 ROTATIONS = (("No cambiar", 0), ("Cada 5 minutos", 5), ("Cada 15 minutos", 15),
              ("Cada 30 minutos", 30), ("Cada hora", 60), ("Cada vez que abro la app", -1))
 EXPLORE = (("🎌 Anime", "anime"), ("🎮 Juegos", "game"), ("🌃 Cyberpunk", "cyberpunk"), ("🌌 Espacio", "space"),
@@ -702,14 +707,13 @@ class MainWindow(QMainWindow):
         card = QFrame(objectName="nowcard")
         cl = QVBoxLayout(card)
         cl.setContentsMargins(10, 10, 10, 10)
-        cl.setSpacing(8)
+        cl.setSpacing(6)
         cl.addWidget(QLabel("EN TU ESCRITORIO", objectName="section"))
         self.now_thumb = QLabel(objectName="nowthumb")
         self.now_thumb.setFixedSize(NOW_THUMB)
         self.now_thumb.setAlignment(Qt.AlignCenter)
         cl.addWidget(self.now_thumb, 0, Qt.AlignHCenter)
         self.now_title = QLabel(objectName="nowtitle")
-        self.now_title.setWordWrap(True)
         cl.addWidget(self.now_title)
         buttons = QHBoxLayout()
         buttons.setSpacing(6)
@@ -744,6 +748,14 @@ class MainWindow(QMainWindow):
         self.rotation_box.currentIndexChanged.connect(self._on_rotation_changed)
         cl.addWidget(self.rotation_box)
         self._mark_rotation()
+        self.transition_box = QComboBox(objectName="transicion")
+        for texto, clave in TRANSICIONES:
+            self.transition_box.addItem(texto, clave)
+        self.transition_box.setToolTip("Cómo se pasa de un fondo a otro")
+        self.transition_box.setCurrentIndex(max(0, self.transition_box.findData(
+            self.settings.get("transicion", "fundido"))))
+        self.transition_box.currentIndexChanged.connect(self._on_transition_changed)
+        cl.addWidget(self.transition_box)
         card.setMinimumHeight(card.sizeHint().height())  # nunca aplastada (se encimaba la miniatura)
         lay.addWidget(card)
         lay.addSpacing(6)
@@ -792,6 +804,11 @@ class MainWindow(QMainWindow):
     def _set_eco(self, on):
         self.settings["eco"] = on
         save_settings(self.settings)
+
+    def _on_transition_changed(self, _index):
+        self.settings["transicion"] = self.wallpaper.transicion = self.transition_box.currentData()
+        save_settings(self.settings)
+        self.status.showMessage("Se verá en el próximo cambio de fondo", 4000)
 
     # ---------- rotación ----------
     def _on_rotation_changed(self, _index):
@@ -1691,11 +1708,15 @@ class MainWindow(QMainWindow):
             cover = QPixmap(thumb).scaled(NOW_THUMB, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
             cover = cover.copy((cover.width() - NOW_THUMB.width()) // 2, 0, NOW_THUMB.width(), NOW_THUMB.height())
             self.now_thumb.setPixmap(rounded(cover))
-            self.now_title.setText(titulo_video(current))
+            nombre = titulo_video(current)  # una sola línea: con dos se montaba sobre la miniatura
+            self.now_title.ensurePolished()
+            self.now_title.setText(self.now_title.fontMetrics().elidedText(nombre, Qt.ElideRight, NOW_THUMB.width() - 8))
+            self.now_title.setToolTip(nombre)
         else:
             self.now_thumb.clear()
             self.now_thumb.setText("Sin fondo animado")
-            self.now_title.setText("Elige uno del catálogo\no de tu biblioteca")
+            self.now_title.setText("Elige un fondo")
+            self.now_title.setToolTip("Elige uno del catálogo o de tu biblioteca")
         self.pause_btn.setEnabled(bool(thumb))
         self.stop_btn.setEnabled(bool(thumb))
         self._sync_pause_ui()
@@ -2173,6 +2194,7 @@ def main():
     reinicio_automatico()
     wallpaper.all_screens = settings.get("all_screens", False)
     wallpaper.pause_when_covered = settings.get("pause_when_covered", True)
+    wallpaper.transicion = settings.get("transicion", "fundido")
     win = MainWindow(wallpaper, settings)
 
     server = QLocalServer()

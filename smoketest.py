@@ -286,6 +286,51 @@ def run(main, out_path):
         return "el fondo viejo se desvanece sobre el nuevo y se retira solo"
     check("fundido entre fondos", fundido)
 
+    def transiciones():
+        import time as _t
+        import desktop as d
+        from PySide6.QtCore import QEventLoop, QTimer
+        vids = main.library.videos(main.LIBRARY)
+        if len(vids) < 2:
+            return "omitido (hacen falta 2 videos en la biblioteca)"
+
+        def esperar(hasta, limite):
+            fin = _t.monotonic() + limite
+            while not hasta() and _t.monotonic() < fin:
+                loop = QEventLoop()
+                QTimer.singleShot(30, loop.quit)
+                loop.exec()
+            return hasta()
+        w = d.DesktopWallpaper()
+        fallos = []
+        w.registro = fallos.append
+        try:
+            w.set_video(vids[0])
+            for i, efecto in enumerate((*d.EFECTOS, "azar"), 1):
+                esperar(lambda: False, 0.8)
+                w.transicion = efecto
+                w.set_video(vids[i % 2], fundido=True)
+                if not w._salientes or not esperar(lambda: w._fundiendo is not None, 2.0):
+                    raise RuntimeError(f"{efecto}: no arrancó")
+                hwnd = w._salientes[0].hwnd
+                # a media transición la copia del fondo viejo ya tiene que haber cambiado
+                esperar(lambda: False, 0.4)
+                caja, alfa = d.wintypes.RECT(), d.ctypes.c_ubyte(255)
+                recortada = d.user32.GetWindowRgnBox(hwnd, d.ctypes.byref(caja)) != 0
+                d.user32.GetLayeredWindowAttributes(hwnd, None, d.ctypes.byref(alfa), None)
+                if not (alfa.value < 255 if w._efecto == "fundido" else recortada):
+                    raise RuntimeError(f"{w._efecto}: la copia vieja no cambia a mitad de camino")
+                if not esperar(lambda: not w._salientes, 2.0):
+                    raise RuntimeError(f"{efecto}: no se retiró el fondo viejo")
+            w.transicion = "ninguna"
+            w.set_video(vids[0], fundido=True)
+            if w._salientes:
+                raise RuntimeError("«Sin transición» preparó una copia del fondo viejo")
+        finally:
+            w.stop()
+        return f"{len(d.EFECTOS)} efectos, al azar y sin transición"
+    check("transiciones entre fondos", transiciones)
+
     def biblioteca_al_azar():
         win = state.get("win")
         if win is None:

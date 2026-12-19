@@ -1,5 +1,7 @@
 """Reproduce un video en bucle detras de los iconos del escritorio (truco WorkerW)."""
 import ctypes
+import math
+import random
 import threading
 import time
 from ctypes import wintypes
@@ -22,6 +24,19 @@ user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.IsWindow.argtypes = [wintypes.HWND]
 
+gdi32 = ctypes.windll.gdi32
+for _f in (gdi32.CreateRectRgn, gdi32.CreateEllipticRgn):
+    _f.restype, _f.argtypes = ctypes.c_void_p, [ctypes.c_int] * 4
+gdi32.CombineRgn.argtypes = [ctypes.c_void_p] * 3 + [ctypes.c_int]
+gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+gdi32.CreatePolygonRgn.restype = ctypes.c_void_p
+gdi32.CreatePolygonRgn.argtypes = [ctypes.POINTER(wintypes.POINT), ctypes.c_int, ctypes.c_int]
+user32.SetWindowRgn.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
+
+# formas de cambiar de fondo: todas retiran poco a poco la copia fija del viejo
+EFECTOS = ("fundido", "deslizar", "cortinilla", "circulo", "mosaico", "panal")
+_COLUMNAS, _FILAS = 24, 14  # cuadros del mosaico (casi cuadrados en 16:9)
+
 shell32 = ctypes.windll.shell32
 dwmapi = ctypes.windll.dwmapi
 user32.MonitorFromWindow.restype = ctypes.c_void_p
@@ -36,6 +51,29 @@ _QUNS_BUSY = 2
 
 # comandos de la barra de tareas: «Minimizar todo» y deshacerlo (lo mismo que Win+M / Win+Shift+M)
 _MINIMIZAR_TODO, _DESHACER_MINIMIZAR = 419, 416
+
+
+def _cuadros(ancho, alto):
+    """Piezas del mosaico: esquinas de cada cuadro."""
+    xs = [ancho * c // _COLUMNAS for c in range(_COLUMNAS + 1)]
+    ys = [alto * f // _FILAS for f in range(_FILAS + 1)]
+    return [[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for y0, y1 in zip(ys, ys[1:]) for x0, x1 in zip(xs, xs[1:])]
+
+
+def _hexagonos(ancho, alto):
+    """Piezas del panal: hexágonos con punta arriba que cubren toda la pantalla."""
+    paso = ancho / 12                 # ancho de cada celda
+    radio = paso / math.sqrt(3)
+    r, m = radio + 1, paso / 2 + 1    # 1 px de más: sin él quedaban rayitas entre celdas vecinas
+    piezas = []
+    for fila in range(int(alto / (radio * 1.5)) + 2):
+        y = fila * radio * 1.5
+        for col in range(13 + (fila % 2 == 0)):
+            x = col * paso + (paso / 2 if fila % 2 else 0)
+            piezas.append([(round(x + dx), round(y + dy)) for dx, dy in
+                           ((0, -r), (m, -r / 2), (m, r / 2), (0, r), (-m, r / 2), (-m, -r / 2))])
+    return piezas
 
 
 def _barra_tareas(comando):
@@ -335,11 +373,16 @@ class DesktopWallpaper:
             t.setInterval(ms)
             t.timeout.connect(self._check_fullscreen)
         self._vigia = None
-        # Fundido entre fondos: el último fotograma del fondo viejo queda encima y se desvanece
+        # Transición entre fondos: el último fotograma del fondo viejo queda encima y se va retirando
+        self.transicion = "fundido"  # uno de EFECTOS, "azar" o "ninguna"
+        self._efecto = "fundido"     # el que se está usando en el cambio en curso
+        self._origen = {}            # hwnd -> (x, y, ancho, alto) de cada copia al empezar
+        self._teselas = {}           # mosaico y panal: hwnd -> [región que queda, piezas quitadas, piezas]
         self._salientes = []   # imágenes fijas (ventanas) del fondo anterior, mientras se desvanecen
         self._fundido_listo = False  # True: al llegar el primer fotograma nuevo arranca el desvanecimiento
         self._fundiendo = None       # instante (monotonic) en que empezó el desvanecimiento
         self._fade = QTimer()
+        self._fade.setTimerType(Qt.PreciseTimer)
         self._fade.setInterval(16)
         self._fade.timeout.connect(self._paso_fundido)
         # Vigilante: si el reproductor deja de entregar fotogramas (la tarjeta de video se reinició al
@@ -422,9 +465,10 @@ class DesktopWallpaper:
         return copias
 
     def set_video(self, path, fundido=False):
-        """fundido: el cambio lo pidió el usuario o la rotación; el fondo viejo se desvanece en vez de cortarse."""
+        """fundido: el cambio lo pidió el usuario o la rotación; se hace con la transición elegida en vez de
+        cortar en seco."""
         copias, anterior = [], self._workerw
-        if fundido and self._videos:
+        if fundido and self._videos and self.transicion != "ninguna":
             if self._salientes and self._fundiendo is None:
                 # cambio tras cambio: el anterior aún no tenía imagen, se conserva la copia que hay
                 copias, self._salientes = self._salientes, []
@@ -487,6 +531,16 @@ class DesktopWallpaper:
         if not self._salientes or self._fundiendo is not None:
             return
         self._fundido_listo = False
+        if self.transicion in EFECTOS:
+            self._efecto = self.transicion
+        else:  # al azar, sin repetir el anterior
+            self._efecto = random.choice([e for e in EFECTOS if e != self._efecto])
+        self._origen = {}
+        for w in self._salientes:
+            r, padre = wintypes.RECT(), wintypes.POINT(0, 0)
+            user32.GetWindowRect(w.hwnd, ctypes.byref(r))
+            user32.ClientToScreen(self._workerw, ctypes.byref(padre))
+            self._origen[w.hwnd] = (r.left - padre.x, r.top - padre.y, r.right - r.left, r.bottom - r.top)
         self._fundiendo = time.monotonic()
         self._fade.start()
 
@@ -495,15 +549,59 @@ class DesktopWallpaper:
         if t >= 1:
             self._quitar_salientes()
             return
-        alfa = int(255 * (1 - t * t * (3 - 2 * t)))  # suavizado (entra y sale despacio)
+        avance = t * t * (3 - 2 * t)  # suavizado (entra y sale despacio)
         for w in self._salientes:
             try:
-                user32.SetLayeredWindowAttributes(w.hwnd, 0, alfa, 2)
+                self._retirar(w.hwnd, avance)
             except Exception:  # noqa: BLE001
                 pass
 
+    def _retirar(self, hwnd, avance):
+        """Deja la copia del fondo viejo como toca cuando la transición va por `avance` (de 0 a 1)."""
+        if self._efecto == "fundido":
+            user32.SetLayeredWindowAttributes(hwnd, 0, int(255 * (1 - avance)), 2)
+            return
+        x, y, ancho, alto = self._origen[hwnd]
+        if self._efecto in ("mosaico", "panal"):
+            user32.SetWindowRgn(hwnd, self._region_teselas(hwnd, ancho, alto, avance), True)
+            return
+        corte = int(ancho * avance)
+        if self._efecto == "circulo":  # un agujero que crece desde el centro
+            radio = int(math.hypot(ancho, alto) / 2 * avance) + 1
+            region = gdi32.CreateRectRgn(0, 0, ancho, alto)
+            hueco = gdi32.CreateEllipticRgn(ancho // 2 - radio, alto // 2 - radio,
+                                            ancho // 2 + radio, alto // 2 + radio)
+            gdi32.CombineRgn(region, region, hueco, 4)  # RGN_DIFF
+            gdi32.DeleteObject(hueco)
+        else:  # cortinilla y deslizar: queda la parte derecha de la copia
+            region = gdi32.CreateRectRgn(corte, 0, ancho, alto)
+        user32.SetWindowRgn(hwnd, region, True)  # Windows se queda con la región
+        if self._efecto == "deslizar":
+            # se corre a la izquierda; el recorte evita que se asome en el monitor de al lado
+            user32.SetWindowPos(hwnd, None, x - corte, y, 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+    def _region_teselas(self, hwnd, ancho, alto, avance):
+        """Mosaico y panal: región con las piezas que aún quedan; solo se restan las que tocan en este paso."""
+        estado = self._teselas.get(hwnd)
+        if estado is None:
+            piezas = _hexagonos(ancho, alto) if self._efecto == "panal" else _cuadros(ancho, alto)
+            random.shuffle(piezas)
+            estado = self._teselas[hwnd] = [gdi32.CreateRectRgn(0, 0, ancho, alto), 0, piezas]
+        total = int(len(estado[2]) * avance)
+        for puntos in estado[2][estado[1]:total]:
+            pieza = gdi32.CreatePolygonRgn((wintypes.POINT * len(puntos))(*puntos), len(puntos), 1)  # ALTERNATE
+            gdi32.CombineRgn(estado[0], estado[0], pieza, 4)  # RGN_DIFF
+            gdi32.DeleteObject(pieza)
+        estado[1] = total
+        copia = gdi32.CreateRectRgn(0, 0, 0, 0)
+        gdi32.CombineRgn(copia, estado[0], None, 5)  # RGN_COPY: la ventana se queda con la que recibe
+        return copia
+
     def _quitar_salientes(self):
         self._fade.stop()
+        for estado in self._teselas.values():
+            gdi32.DeleteObject(estado[0])
+        self._teselas = {}
         for w in self._salientes:
             w.hide()
             w.deleteLater()
