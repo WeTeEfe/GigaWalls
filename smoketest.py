@@ -263,7 +263,11 @@ def run(main, out_path):
             w.set_video(vids[1], fundido=True)
             if not w._salientes:
                 raise RuntimeError("no se preparó el fondo viejo para desvanecerlo")
-            esperar(1000)
+            # se vigila cada poco: el fundido entero puede acabar en menos de 1 s y mirar una sola vez
+            # fallaba a ratos. El límite queda por debajo del respaldo de 2,5 s de set_video.
+            limite = _t.monotonic() + 2.0
+            while w._fundiendo is None and _t.monotonic() < limite:
+                esperar(30)
             if w._fundiendo is None:
                 raise RuntimeError("el desvanecimiento no arrancó con el primer fotograma nuevo")
             esperar(1500)

@@ -277,6 +277,7 @@ class _StillWallpaper(QLabel):
 
     def __init__(self, screen, workerw, frame):
         super().__init__()
+        self.target_screen = screen
         size = screen.geometry().size() * screen.devicePixelRatio()
         pm = QPixmap.fromImage(frame).scaled(size, Qt.KeepAspectRatioByExpanding,
                                              Qt.SmoothTransformation)
@@ -383,20 +384,52 @@ class DesktopWallpaper:
     DURACION_FUNDIDO = 0.8  # segundos
 
     def _capturar(self):
-        """Último fotograma de cada pantalla de video: (pantalla, QImage)."""
+        """Lo que se ve ahora en cada pantalla: (pantalla, QImage)."""
         out = []
-        for w in self._videos:
+        for w in self._videos + self._stills:
             try:
-                img = w.videoSink().videoFrame().toImage()
+                video = isinstance(w, _ScreenWallpaper)
+                img = w.videoSink().videoFrame().toImage() if video else w.pixmap().toImage()
             except Exception:  # noqa: BLE001 - sin imagen simplemente no hay fundido
                 continue
             if not img.isNull():
                 out.append((w.target_screen, img))
         return out
 
+    def _cubrir(self):
+        """Pone encima del fondo actual una copia fija ya pintada y la devuelve. Se hace ANTES de
+        destruir el viejo: una ventana recién creada no se pinta hasta volver al bucle de eventos, y
+        montar el video nuevo tarda; en ese hueco la pantalla daba un fogonazo casi blanco."""
+        workerw = self._workerw
+        if not workerw or not user32.IsWindow(workerw):
+            return []
+        # en Progman (respaldo) los iconos son hermanas: la copia va justo debajo de ellos
+        encima = None
+        if self._en_progman:
+            encima = user32.FindWindowExW(workerw, None, "SHELLDLL_DefView", None)
+        copias = []
+        for screen, img in self._capturar():
+            try:
+                w = _StillWallpaper(screen, workerw, img)
+                # en capas desde ya: ponerlo al empezar el fundido hacía parpadear la ventana
+                user32.SetWindowLongW(w.hwnd, -20, user32.GetWindowLongW(w.hwnd, -20) | _WS_EX_LAYERED)
+                user32.SetLayeredWindowAttributes(w.hwnd, 0, 255, 2)  # LWA_ALPHA
+                user32.SetWindowPos(w.hwnd, encima, 0, 0, 0, 0, _SWP_FONDO)  # None = HWND_TOP
+                w.repaint()
+                copias.append(w)
+            except Exception as e:  # noqa: BLE001
+                self.registro(f"No se pudo preparar el fundido: {e}")
+        return copias
+
     def set_video(self, path, fundido=False):
         """fundido: el cambio lo pidió el usuario o la rotación; el fondo viejo se desvanece en vez de cortarse."""
-        viejos = self._capturar() if fundido and self._videos else []
+        copias, anterior = [], self._workerw
+        if fundido and self._videos:
+            if self._salientes and self._fundiendo is None:
+                # cambio tras cambio: el anterior aún no tenía imagen, se conserva la copia que hay
+                copias, self._salientes = self._salientes, []
+            else:
+                copias = self._cubrir()
         self.stop()
         self._hook_screens()
         self._path = path
@@ -413,6 +446,9 @@ class DesktopWallpaper:
         self._en_progman = bool(workerw) and _class_name(workerw) == "Progman"
         if self._en_progman:
             self.registro("El escritorio no creó la capa del fondo: se usa Progman, debajo de los iconos")
+        self._salientes = copias
+        if workerw != anterior:  # el escritorio cambió: las copias se quedaron en la capa vieja
+            self._quitar_salientes()
         if not workerw:
             # Sin escritorio (el Explorador aun no arranco o se esta reiniciando) no hay donde incrustar
             # el video: se deja pendiente y _check_fullscreen lo reintenta cada 2 s.
@@ -421,11 +457,6 @@ class DesktopWallpaper:
         primary_screen = QApplication.primaryScreen()
         screens = QApplication.screens()
         screens.sort(key=lambda s: s is not primary_screen)  # la principal primero
-        for screen, img in viejos:  # antes que los nuevos: estos quedan debajo (_embed los manda al fondo)
-            try:
-                self._salientes.append(_StillWallpaper(screen, workerw, img))
-            except Exception as e:  # noqa: BLE001
-                self.registro(f"No se pudo preparar el fundido: {e}")
         still = None if self.all_screens else _first_frame(path)
         for screen in screens:
             if self.all_screens or screen is primary_screen or still is None:
@@ -456,12 +487,6 @@ class DesktopWallpaper:
         if not self._salientes or self._fundiendo is not None:
             return
         self._fundido_listo = False
-        for w in self._salientes:
-            try:
-                user32.SetWindowLongW(w.hwnd, -20, user32.GetWindowLongW(w.hwnd, -20) | 0x80000)  # WS_EX_LAYERED
-                user32.SetLayeredWindowAttributes(w.hwnd, 0, 255, 2)  # LWA_ALPHA
-            except Exception:  # noqa: BLE001
-                pass
         self._fundiendo = time.monotonic()
         self._fade.start()
 
