@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.13 — 21/12/2026
+- Arreglado: la vista previa de MoeWalls vuelve a verse (el sitio cambió el formato de sus clips).
+
 ## 1.3.12 — 19/12/2026
 - Nuevas transiciones al cambiar de fondo: deslizar, cortinilla, círculo, mosaico y panal. Elige una (o «al azar») debajo de la rotación.
 

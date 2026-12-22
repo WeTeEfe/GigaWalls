@@ -452,11 +452,19 @@ def fetch_preview(info):
     """Descarga (o reutiliza de la caché temporal) la vista previa y devuelve su ruta local."""
     source = SOURCES[info["source"]]
     os.makedirs(PREVIEW_DIR, exist_ok=True)
-    path = os.path.join(PREVIEW_DIR, hashlib.sha1(info["url"].encode()).hexdigest()[:16] + source.PREVIEW_EXT)
+    base = os.path.join(PREVIEW_DIR, hashlib.sha1(info["url"].encode()).hexdigest()[:16])
+    h264 = base + ".h264.mp4"  # copia reproducible de un clip que vino en AV1
+    if os.path.exists(h264):
+        return h264
+    path = base + source.PREVIEW_EXT
     if not os.path.exists(path):
         tmp = path + ".part"
         source.download_preview(info["url"], tmp)
         os.replace(tmp, path)
+    if optimize.is_av1(path):  # MoeWalls pasó sus vistas previas a AV1 (dic-2026)
+        optimize.preview_to_h264(path, h264)
+        os.remove(path)
+        return h264
     return path
 
 

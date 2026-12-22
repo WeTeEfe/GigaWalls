@@ -65,6 +65,31 @@ def _encode(src, dest, vf, est_frames, progress, crf=23):
         raise RuntimeError("ffmpeg no pudo convertir el video")
 
 
+def is_av1(path):
+    """True si el video viene en AV1 (WebM 'V_AV1' o MP4 'av01'): el FFmpeg de Qt no lo decodifica
+    sin GPU con AV1 por hardware y la vista previa queda negra."""
+    with open(path, "rb") as f:
+        head = f.read(1 << 16)
+    return b"V_AV1" in head or b"av01" in head
+
+
+def preview_to_h264(src, dest):
+    """Convierte un clip corto de vista previa a H.264 (.mp4) para que Qt lo pueda reproducir."""
+    tmp = _tmp_name(dest)
+    cmd = [
+        imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", src, "-vf", "scale=-2:'min(720,ih)'",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+        "-an", "-movflags", "+faststart", tmp,
+    ]
+    ok = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0
+    if not ok or not os.path.exists(tmp):
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise RuntimeError("No se pudo convertir la vista previa (AV1)")
+    _replace(tmp, dest)
+
+
 def _frame_count(path, fps=None):
     cap = cv2.VideoCapture(path)
     src_fps = max(cap.get(cv2.CAP_PROP_FPS), 1)
