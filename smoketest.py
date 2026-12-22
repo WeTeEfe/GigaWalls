@@ -24,6 +24,22 @@ def _esperar(cond, segundos):
     return cond()
 
 
+def _cuadros_reproducidos(path, segundos=3):
+    """Reproduce `path` sin mostrarlo y cuenta los cuadros que Qt llegó a decodificar."""
+    from PySide6.QtCore import QUrl
+    from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+    player, sink, n = QMediaPlayer(), QVideoSink(), [0]
+    player.setVideoOutput(sink)
+    sink.videoFrameChanged.connect(lambda _f: n.__setitem__(0, n[0] + 1))
+    player.setSource(QUrl.fromLocalFile(path))
+    player.play()
+    _esperar(lambda: n[0] >= 10, segundos)
+    player.stop()
+    player.setSource(QUrl())
+    player.deleteLater()
+    return n[0]
+
+
 def run(main, out_path):
     lineas, fallos = [], 0
 
@@ -130,6 +146,25 @@ def run(main, out_path):
                 raise RuntimeError("0 resultados")
             return f"{len(items)} resultados"
         check(f"origen {nombre}", origen, fatal=False)
+
+        def vista_previa_origen(modulo=modulo):
+            # Que se VEA, no solo que baje: un códec que Qt no decodifica (AV1) deja la ventana negra,
+            # y un resultado sin video (paquete WEB de DesktopHut) no tiene clip.
+            items = modulo.search("", 1)[:3]
+            if not items:
+                raise RuntimeError("0 resultados")
+            errores = []
+            for info in items:
+                try:
+                    cuadros = _cuadros_reproducidos(main.fetch_preview(info))
+                except Exception as e:  # noqa: BLE001
+                    errores.append(f"{info['title'][:30]}: {e}")
+                    continue
+                if cuadros:
+                    return f"{info['title'][:30]}: {cuadros} cuadros en 3 s"
+                errores.append(f"{info['title'][:30]}: 0 cuadros (¿códec no soportado?)")
+            raise RuntimeError(" | ".join(errores))
+        check(f"vista previa se reproduce ({nombre})", vista_previa_origen, fatal=False)
 
     def sin_resultados():
         win.search("zzqxjvwk qqzzxx")

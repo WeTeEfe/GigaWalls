@@ -33,21 +33,34 @@ def _clean_title(text):
 
 def search(query="", page=1):
     """Devuelve una lista de dicts {title, url, thumb, category, source}. Vacia si no hay mas."""
+    for p in range(page, page + 3):  # una pagina hecha solo de paquetes WEB no corta la paginacion
+        items, cards = _search_page(query, p)
+        if items or not cards:
+            return items
+    return []
+
+
+def _search_page(query, page):
+    """(resultados utiles, tarjetas en la pagina)."""
     path = f"/search/{quote(query)}" if query else "/"
     params = {"page": page} if page > 1 else None
     r = _session.get(BASE + path, params=params, timeout=30)
     if r.status_code == 404:
-        return []
+        return [], 0
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
     h1 = soup.find("h1")
     if h1 and "no matches" in h1.get_text().lower():
-        return []  # sin mas resultados: el sitio rellena la pagina con recomendados que no coinciden
+        return [], 0  # sin mas resultados: el sitio rellena la pagina con recomendados que no coinciden
+    cards = soup.select("a.wallpaper-card")
     items = []
-    for a in soup.select("a.wallpaper-card"):
+    for a in cards:
         img = a.select_one("img")
         if not img:
             continue
+        badge = a.select_one(".badge-res")
+        if badge and badge.get_text(strip=True).upper() == "WEB":
+            continue  # paquete HTML interactivo (.zip), no un video: no sirve de fondo ni tiene vista previa
         href = a.get("href", "")
         items.append({
             "title": _clean_title(a.get("aria-label") or a.get("title") or href),
@@ -56,7 +69,7 @@ def search(query="", page=1):
             "category": "",
             "source": NAME,
         })
-    return items
+    return items, len(cards)
 
 
 def get_thumb(url):
