@@ -38,6 +38,7 @@ import duplicados
 import library
 import livewallpapers4free
 import moewalls
+import wallpaperwaifu
 import motionbgs
 import optimize
 import traducir
@@ -46,7 +47,7 @@ from instalacion import INSTALACION, _caja  # _caja: cuadros con el estilo de la
 from tareas import AvisoAplicado, BarraTareasWindows, DelegadoProgreso, PanelTareas, Tarea
 from theme import STYLE, badge, rounded
 
-SOURCES = {m.NAME: m for m in (moewalls, desktophut, motionbgs, livewallpapers4free)}
+SOURCES = {m.NAME: m for m in (moewalls, wallpaperwaifu, desktophut, motionbgs, livewallpapers4free)}
 ALL_SOURCES = "Todos los orígenes"
 
 FROZEN = getattr(sys, "frozen", False)  # True cuando corre como .exe empaquetado

@@ -23,7 +23,7 @@ Para desinstalarlo, usa *Aplicaciones instaladas* de Windows o el ícono junto a
 
 ## Qué hace
 
-- **Buscar y descargar fondos** de MoeWalls, DesktopHut, MotionBGS y LiveWallpapers4Free, con vista previa. Puedes buscar en español: la búsqueda se traduce sola.
+- **Buscar y descargar fondos** de MoeWalls, WallpaperWaifu, DesktopHut, MotionBGS y LiveWallpapers4Free, con vista previa. Puedes buscar en español: la búsqueda se traduce sola.
 - **Tu biblioteca** en `Videos\GigaWalls`. También importa tus propios videos, marca favoritos y limpia duplicados.
 - **Varios monitores**: el video se ve en todas las pantallas o solo en la principal, y se ajusta solo cuando conectas, apagas o reacomodas monitores.
 - **Rotación automática** entre tus favoritos (o toda la biblioteca), o pasa al **siguiente fondo** cuando quieras.
@@ -57,7 +57,7 @@ Antes de publicar, `release.py` exige que [CHANGELOG.md](CHANGELOG.md) tenga la 
 |---|---|
 | `main.py` | Ventana, bandeja, biblioteca y ajustes |
 | `desktop.py` | El fondo detrás de los iconos, varios monitores y pausa al taparlo |
-| `moewalls.py`, `desktophut.py`, `motionbgs.py`, `livewallpapers4free.py` | Catálogos de fondos |
+| `moewalls.py`, `wallpaperwaifu.py`, `desktophut.py`, `motionbgs.py`, `livewallpapers4free.py` | Catálogos de fondos |
 | `optimize.py` | Recompresión y reflejado con ffmpeg |
 | `instalacion.py`, `instalador.py` | Instalar, actualizar desde GitHub y desinstalar |
 | `release.py` | Publicación con pruebas |

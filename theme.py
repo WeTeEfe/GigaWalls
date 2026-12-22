@@ -149,7 +149,7 @@ QPushButton#tag:checked { background: #e9e3ff; border-color: #e9e3ff; color: #3b
 
 
 BADGE_COLORS = {"MoeWalls": "#e0508a", "DesktopHut": "#2a8ee6", "MotionBGS": "#e07b1f",
-                "LiveWallpapers4Free": "#1f9e68"}
+                "LiveWallpapers4Free": "#1f9e68", "WallpaperWaifu": "#9b5de5"}
 
 
 def badge(pixmap, text, color=None):

@@ -3,6 +3,9 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.15 — 21/12/2026
+- Nuevo sitio de búsqueda: WallpaperWaifu, con cientos de fondos animados de anime y juegos que no están en los otros sitios.
+
 ## 1.3.14 — 21/12/2026
 - DesktopHut: ya no aparecen los wallpapers «WEB» (paquetes HTML que no son video, sin vista previa y que no sirven de fondo).
 
