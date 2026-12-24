@@ -439,7 +439,7 @@ def _pedir_github(url, timeout=20):
 class Instalacion:
     def __init__(self, titulo, exe, clave, valor_run, version, arg_inicio="--minimized",
                  descripcion="", datos=(), acento=None, conserva="Tus ajustes", modo="exe", arranque=True,
-                 bandeja=True, nota_desinstalar="", repo=None):
+                 bandeja=True, nota_desinstalar="", repo=None, escritorio=False):
         self.titulo = titulo            # nombre visible: «GigaWalls»
         self.exe_nombre = exe           # «GigaWalls.exe»
         self.clave = clave              # subclave en «Aplicaciones instaladas»
@@ -454,6 +454,7 @@ class Instalacion:
         self.bandeja = bandeja          # la app tiene ícono junto al reloj (con «Desinstalar…»)
         self.nota_desinstalar = nota_desinstalar  # lo que se aclara al desinstalar («Tus videos no se borran»)
         self.repo = repo                # «Usuario/Repo» público de GitHub con las versiones en Releases
+        self.escritorio = escritorio    # al instalar, también un acceso directo en el escritorio
         self._buscando = False
         self._pospuesta = None          # versión a la que se respondió «Más tarde» (no se vuelve a avisar sola)
         self._reloj = None
@@ -476,6 +477,15 @@ class Instalacion:
     def _acceso(self):
         programas = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs")
         return os.path.join(programas, f"{self.titulo}.lnk")
+
+    @property
+    def _acceso_escritorio(self):
+        """El acceso del escritorio, donde de verdad esté el escritorio (puede estar movido a OneDrive)."""
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) != 0:  # CSIDL_DESKTOPDIRECTORY
+            buf.value = os.path.join(os.path.expanduser("~"), "Desktop")
+        return os.path.join(buf.value, f"{self.titulo}.lnk")
 
     # ---------- estado ----------
     @property
@@ -759,10 +769,23 @@ class Instalacion:
             if os.path.isfile(src) and not os.path.exists(dst):
                 shutil.copy2(src, dst)
         paso("Creando el acceso del menú Inicio…")
-        _ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
-            "$s.TargetPath='{exe}';$s.WorkingDirectory='{dir}';$s.Description='{desc}';$s.Save()".format(
-                lnk=_q(self._acceso), exe=_q(self.exe), dir=_q(self.carpeta),
-                desc=_q(self.descripcion or self.titulo)))
+        accesos = [self._acceso]
+        # El del escritorio se pone una sola vez (la primera instalación con escritorio=True, también si se llega
+        # actualizando) y queda anotado en la carpeta; después solo se renueva si sigue ahí: si el usuario lo
+        # borró, no se le vuelve a poner en cada actualización.
+        marca = os.path.join(self.carpeta, "acceso_escritorio.txt")
+        if self.escritorio and (not os.path.exists(marca) or os.path.exists(self._acceso_escritorio)):
+            accesos.append(self._acceso_escritorio)
+            try:
+                with open(marca, "w", encoding="utf-8") as f:
+                    f.write(self._acceso_escritorio)
+            except OSError:
+                pass
+        for lnk in accesos:
+            _ps("$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');"
+                "$s.TargetPath='{exe}';$s.WorkingDirectory='{dir}';$s.Description='{desc}';$s.Save()".format(
+                    lnk=_q(lnk), exe=_q(self.exe), dir=_q(self.carpeta),
+                    desc=_q(self.descripcion or self.titulo)))
         if self.arranque:
             self.iniciar_con_windows(True, self.exe)  # la copia instalada, no la del USB
         self._registrar()
@@ -1183,10 +1206,11 @@ class Instalacion:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, f"{UNINSTALL_KEY}\\{self.clave}")
         except OSError:
             pass
-        try:
-            os.remove(self._acceso)
-        except OSError:
-            pass
+        for lnk in [self._acceso] + ([self._acceso_escritorio] if self.escritorio else []):
+            try:
+                os.remove(lnk)
+            except OSError:
+                pass
         if self.corriendo_instalada:
             # El .exe no puede borrarse a sí mismo mientras corre: lo borra un cmd oculto al cerrar. Reintenta
             # cada segundo durante 30 s («timeout» no sirve: sin consola falla y el rmdir corría de inmediato).
@@ -1238,7 +1262,7 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.15",
+    version="1.3.16",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
     acento="#7c5cff",

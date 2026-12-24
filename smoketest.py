@@ -166,6 +166,27 @@ def run(main, out_path):
             raise RuntimeError(" | ".join(errores))
         check(f"vista previa se reproduce ({nombre})", vista_previa_origen, fatal=False)
 
+    def desktophut_completo():
+        # Todos los resultados, no solo uno: el sitio mezcla videos con paquetes .zip y cambia de servidor por partes
+        from concurrent.futures import ThreadPoolExecutor
+        dh = main.desktophut
+        items = dh.search("", 1) + dh.search("", 2)
+        if not items:
+            raise RuntimeError("0 resultados")
+
+        def revisar(info):
+            r = dh._session.get(info["url"], timeout=30)
+            r.raise_for_status()
+            falta = [n for n, patron in (("video", dh._FILE_RE), ("vista previa", dh._PREVIEW_RE))
+                     if not patron.search(r.text)]
+            return f"{info['title'][:30]}: sin {' ni '.join(falta)}" if falta else ""
+        with ThreadPoolExecutor(4) as ex:
+            malos = [m for m in ex.map(revisar, items) if m]
+        if malos:
+            raise RuntimeError(f"{len(malos)} de {len(items)}: " + " | ".join(malos))
+        return f"{len(items)} resultados, todos con video y vista previa"
+    check("DesktopHut: video y vista previa en todos", desktophut_completo, fatal=False)
+
     def sin_resultados():
         win.search("zzqxjvwk qqzzxx")
         _esperar(lambda: not win.loading, 60)

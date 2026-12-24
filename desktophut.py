@@ -19,8 +19,11 @@ _session = requests.Session()
 _session.headers.update(HEADERS)
 
 # El video completo vive en /files/; las vistas previas en /previews/ (no sirven como fondo)
-_FILE_RE = re.compile(r"https?://(?:media|www)\.desktophut\.com/files/[^\"'\s<>\\]+\.mp4")
-_PREVIEW_RE = re.compile(r"https?://media\.desktophut\.com/previews/[^\"'\s<>\\]+\.mp4")
+# El sitio reparte ambos entre media. y www. y lo va cambiando: se acepta cualquier subdominio.
+_FILE_RE = re.compile(r"https?://(?:[\w-]+\.)*desktophut\.com/files/[^\"'\s<>\\]+\.mp4")
+_PREVIEW_RE = re.compile(r"https?://(?:[\w-]+\.)*desktophut\.com/previews/[^\"'\s<>\\]+\.mp4")
+# Etiqueta de un video: su resolucion («3840x2160», «4K», «HD»). Los paquetes .zip dicen otra cosa («WEB», «Scene»)
+_VIDEO_BADGE_RE = re.compile(r"\d|HD", re.I)
 
 
 def _clean_title(text):
@@ -33,7 +36,7 @@ def _clean_title(text):
 
 def search(query="", page=1):
     """Devuelve una lista de dicts {title, url, thumb, category, source}. Vacia si no hay mas."""
-    for p in range(page, page + 3):  # una pagina hecha solo de paquetes WEB no corta la paginacion
+    for p in range(page, page + 3):  # una pagina hecha solo de paquetes .zip no corta la paginacion
         items, cards = _search_page(query, p)
         if items or not cards:
             return items
@@ -59,8 +62,9 @@ def _search_page(query, page):
         if not img:
             continue
         badge = a.select_one(".badge-res")
-        if badge and badge.get_text(strip=True).upper() == "WEB":
-            continue  # paquete HTML interactivo (.zip), no un video: no sirve de fondo ni tiene vista previa
+        badge = badge.get_text(strip=True) if badge else ""
+        if badge and not _VIDEO_BADGE_RE.search(badge):
+            continue  # paquete .zip (HTML interactivo o escena de Wallpaper Engine), no un video: no sirve de fondo
         href = a.get("href", "")
         items.append({
             "title": _clean_title(a.get("aria-label") or a.get("title") or href),

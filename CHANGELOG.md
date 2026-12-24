@@ -3,6 +3,10 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.3.16 — 24/12/2026
+- Arreglado: la vista previa de los wallpapers nuevos de DesktopHut vuelve a verse (el sitio los cambió de servidor).
+- DesktopHut: ya no aparecen los wallpapers «Scene» (paquetes de Wallpaper Engine que no son video y fallaban al descargar).
+
 ## 1.3.15 — 21/12/2026
 - Nuevo sitio de búsqueda: WallpaperWaifu, con cientos de fondos animados de anime y juegos que no están en los otros sitios.
 
