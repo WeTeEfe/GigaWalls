@@ -23,7 +23,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 import cv2
 from PySide6.QtCore import QObject, QPoint, QRect, QRunnable, QSize, QSizeF, Qt, QThreadPool, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QIcon, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QGraphicsVideoItem
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -45,7 +45,8 @@ import traducir
 from desktop import DesktopWallpaper, minimizar_ventanas, restaurar_ventanas
 from instalacion import INSTALACION, _caja  # _caja: cuadros con el estilo de la app
 from tareas import AvisoAplicado, BarraTareasWindows, DelegadoProgreso, PanelTareas, Tarea
-from theme import STYLE, badge, rounded
+import theme
+from theme import STYLE, badge, icono_fijo, rounded
 
 SOURCES = {m.NAME: m for m in (moewalls, wallpaperwaifu, desktophut, motionbgs, livewallpapers4free)}
 ALL_SOURCES = "Todos los orígenes"
@@ -81,10 +82,10 @@ TRANSICIONES = (("Transición: fundido", "fundido"), ("Transición: deslizar", "
                 ("Sin transición", "ninguna"))
 ROTATIONS = (("No cambiar", 0), ("Cada 5 minutos", 5), ("Cada 15 minutos", 15),
              ("Cada 30 minutos", 30), ("Cada hora", 60), ("Cada vez que abro la app", -1))
-EXPLORE = (("🎌 Anime", "anime"), ("🎮 Juegos", "game"), ("🌃 Cyberpunk", "cyberpunk"), ("🌌 Espacio", "space"),
-           ("🌧 Lluvia", "rain"), ("🌿 Naturaleza", "nature"), ("🌊 Océano", "ocean"), ("🐉 Fantasía", "fantasy"),
-           ("🦸 Superhéroes", "superhero"), ("🎧 Lofi", "lofi"), ("👾 Pixel art", "pixel art"), ("🏎 Autos", "car"),
-           ("🎬 Películas", "movie"), ("📺 Cartoons", "cartoon"))
+EXPLORE = (("Anime", "anime"), ("Juegos", "game"), ("Cyberpunk", "cyberpunk"), ("Espacio", "space"),
+           ("Lluvia", "rain"), ("Naturaleza", "nature"), ("Océano", "ocean"), ("Fantasía", "fantasy"),
+           ("Superhéroes", "superhero"), ("Lofi", "lofi"), ("Pixel art", "pixel art"), ("Autos", "car"),
+           ("Películas", "movie"), ("Cartoons", "cartoon"))
 
 
 _LIVE = set()
@@ -148,7 +149,7 @@ def draw_spinner(p, rect, angle, width=3):
     p.setBrush(Qt.NoBrush)
     p.setPen(QPen(QColor(255, 255, 255, 30), width))
     p.drawEllipse(rect)
-    pen = QPen(QColor("#7c5cff"), width)
+    pen = QPen(QColor(theme.VERDE), width)
     pen.setCapStyle(Qt.RoundCap)
     p.setPen(pen)
     p.drawArc(rect, -angle * 16, 100 * 16)
@@ -230,13 +231,13 @@ class _Grid(QListWidget):
         font.setPixelSize(17)
         font.setBold(True)
         p.setFont(font)
-        p.setPen(QColor("#eef0f7"))
+        p.setPen(QColor(theme.TEXTO))
         p.drawText(QRect(0, y, r.width(), 28), Qt.AlignCenter, self._notice)
         if self._notice_sub:
             font.setPixelSize(13)
             font.setBold(False)
             p.setFont(font)
-            p.setPen(QColor("#a2a9c2"))
+            p.setPen(QColor(theme.TEXTO2))
             p.drawText(QRect(0, y + 30, r.width(), 22), Qt.AlignCenter, self._notice_sub)
         p.end()
 
@@ -329,13 +330,11 @@ class _Flujo(QLayout):
 
 
 def cargar_fuente(app):
-    """Nunito va dentro de la app (assets/fonts, licencia OFL): se ve igual en cualquier PC. Si faltara, el
-    tema cae solo a Segoe UI."""
-    ruta = os.path.join(ASSETS, "fonts", "Nunito.ttf")
-    if QFontDatabase.addApplicationFont(ruta) >= 0:
-        fuente = QFont("Nunito")
-        fuente.setPixelSize(14)
-        app.setFont(fuente)  # también para lo que se pinta a mano (miniaturas, avisos)
+    """La letra del estilo GigaTech: Segoe UI Variable (Windows 11) o Segoe UI, las dos vienen con Windows."""
+    fuente = QFont()
+    fuente.setFamilies(["Segoe UI Variable Text", "Segoe UI"])
+    fuente.setPixelSize(14)
+    app.setFont(fuente)  # también para lo que se pinta a mano (miniaturas, avisos)
 
 
 def encajar_ventana(win, ancho, alto, barra_titulo=32):
@@ -443,10 +442,10 @@ def calidad_video(path):
         max_h, max_fps, max_mbps, _crf = perfil
         return alto <= max_h and fps <= max_fps + 1 and mbps <= max_mbps
     if cabe(optimize.ECO):
-        return f"Ahorro · {alto}p", "#1f9e68", detalle + " — perfil ahorro (720p/24)"
+        return f"Ahorro · {alto}p", theme.VERDE, detalle + " — perfil ahorro (720p/24)"
     if cabe(optimize.NORMAL):
-        return f"Full · {alto}p", "#2a8ee6", detalle + " — perfil normal (1080p/30)"
-    return f"Pesado · {alto}p", "#e07b1f", detalle + " — supera los perfiles: se optimiza al ponerlo de fondo"
+        return f"Full · {alto}p", theme.AZUL, detalle + " — perfil normal (1080p/30)"
+    return f"Pesado · {alto}p", theme.AMBAR, detalle + " — supera los perfiles: se optimiza al ponerlo de fondo"
 
 
 def fetch_preview(info):
@@ -653,14 +652,19 @@ class MainWindow(QMainWindow):
         mark = QLabel()
         mark.setPixmap(QPixmap(os.path.join(ASSETS, "logo_negativo.png"))
                        .scaledToHeight(30, Qt.SmoothTransformation))
-        name = QLabel('Giga<span style="color:#7ac70c">Walls</span>', objectName="logo")
+        name = QLabel()
+        marca = QPixmap(os.path.join(ASSETS, "ui", "marca.png"))  # el nombre con la letra de GigaTech (make_ui.py)
+        marca.setDevicePixelRatio(3)
+        name.setPixmap(marca)
         brand.addWidget(mark)
         brand.addWidget(name)
         brand.addStretch()
         lay.addLayout(brand)
         group = QButtonGroup(self)
-        for i, text in enumerate(("🌐  Catálogo", "🎞  Mi biblioteca")):
-            b = QPushButton(text, objectName="nav", checkable=True)
+        for i, text in enumerate(("Catálogo", "Mi biblioteca")):
+            b = QPushButton("  " + text, objectName="nav", checkable=True)
+            b.setIcon(theme.icono_menu("catalogo" if i == 0 else "biblioteca"))
+            b.setIconSize(QSize(18, 18))
             b.setChecked(i == 0)
             group.addButton(b, i)
             lay.addWidget(b)
@@ -796,11 +800,9 @@ class MainWindow(QMainWindow):
         self.autostart.setChecked(self._autostart_enabled())
         self.autostart.toggled.connect(self._set_autostart)
         lay.addWidget(self.autostart)
-        about = QPushButton(f"Versión {INSTALACION.version}  ·  Acerca de")
+        about = QPushButton(f"Versión {INSTALACION.version}  ·  Acerca de", objectName="acerca")
         about.setCursor(Qt.PointingHandCursor)
         about.setToolTip(f"Acerca de {DISPLAY_NAME} y novedades")
-        about.setStyleSheet("QPushButton { background: transparent; border: none; color: #a2a9c2; font-size: 11px;"
-                            " text-align: left; padding: 8px 0 0 4px; } QPushButton:hover { color: #7c5cff; }")
         about.clicked.connect(self._about)
         lay.addWidget(about)
         return bar
@@ -914,8 +916,7 @@ class MainWindow(QMainWindow):
         use.clicked.connect(lambda: self.download(self.results.currentItem(), use=True))
         # Indicador de búsqueda en curso (también al cargar más páginas, con tarjetas ya visibles)
         self.busy_spin = Spinner(18)
-        self.busy_label = QLabel()
-        self.busy_label.setStyleSheet("color: #a993ff; font-size: 13px;")
+        self.busy_label = QLabel(objectName="busy")
         self.busy_spin.hide()
         self.busy_label.hide()
         row.addWidget(hint)
@@ -1064,7 +1065,7 @@ class MainWindow(QMainWindow):
                 return
             cover = pm.scaled(ICON_SIZE, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
             cover = cover.copy(0, 0, ICON_SIZE.width(), ICON_SIZE.height())
-            item.setIcon(QIcon(rounded(badge(cover, info["source"]))))
+            item.setIcon(icono_fijo(rounded(badge(cover, info["source"]))))
         except RuntimeError:  # el item ya no existe (se hizo otra busqueda)
             return
         if gen != self._gen or "nsfw" in info["thumb"]:
@@ -1366,7 +1367,7 @@ class MainWindow(QMainWindow):
         self.fav_only = QPushButton("★ Favoritos", objectName="toggle", checkable=True)
         self.fav_only.setToolTip("Mostrar solo tus favoritos")
         self.fav_only.toggled.connect(lambda _: self.refresh_library())
-        self.mezclar = QPushButton("🔀 Al azar", objectName="toggle", checkable=True)
+        self.mezclar = QPushButton("Al azar", objectName="toggle", checkable=True)
         self.mezclar.setToolTip("Muestra la biblioteca en orden al azar (cada vez que lo activas, un orden distinto)")
         self.mezclar.setChecked(self.settings.get("mezclar", False))
         self.mezclar.toggled.connect(self._set_mezclar)
@@ -1446,7 +1447,7 @@ class MainWindow(QMainWindow):
                 imagen = QPixmap(thumb)
                 if calidad:
                     imagen = badge(imagen, calidad[0], calidad[1])
-                item.setIcon(QIcon(rounded(imagen)))
+                item.setIcon(icono_fijo(rounded(imagen)))
             if calidad:
                 item.setToolTip(calidad[2])
             self.library.addItem(item)

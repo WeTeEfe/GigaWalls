@@ -19,10 +19,10 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGraphicsDropShadowEffect, 
 
 from theme import rounded
 
-ACENTO = "#7c5cff"
-VERDE = "#7ac70c"   # el verde del logo («Walls»)
-ROJO = "#ff6b85"
-GRIS = "#a2a9c2"
+ACENTO = "#3fb36b"   # colores de GigaTech (ver theme.py)
+VERDE = "#3fb36b"
+ROJO = "#ff8f86"
+GRIS = "#a0a9a3"
 
 
 def _duracion(segundos):
@@ -166,7 +166,7 @@ class BarraProgreso(QWidget):
         r = QRectF(self.rect())
         radio = r.height() / 2
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#363d58"))
+        p.setBrush(QColor("#2e3732"))
         p.drawRoundedRect(r, radio, radio)
         p.setBrush(self.color)
         if self.fraccion is None:
@@ -181,24 +181,24 @@ class BarraProgreso(QWidget):
 
 # ---------------------------------------------------------------- tarjeta
 _ESTILO_TARJETA = f"""
-QFrame#tarjeta {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #22263a, stop:1 #181b28); border: 1px solid #353c5a; border-radius: 14px; }}
-QFrame#tarjeta[estado="lista"] {{ border-color: #7ac70c; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #24351a, stop:1 #161d14); }}
-QFrame#tarjeta[estado="error"] {{ border-color: #8a3550; background: #2d1c26; }}
+QFrame#tarjeta {{ background: #171a18; border: 1px solid #2e3732; border-radius: 10px; }}
+QFrame#tarjeta[estado="lista"] {{ border-color: #3fb36b; background: #16291e; }}
+QFrame#tarjeta[estado="error"] {{ border-color: #6e3a35; background: #2f1a18; }}
 QFrame#tarjeta QLabel {{ background: transparent; }}
 QLabel#tt_titulo {{ font-size: 13px; font-weight: 700; color: #ffffff; }}
 QLabel#tt_detalle {{ font-size: 12px; color: {GRIS}; }}
 QLabel#tt_pct {{ font-size: 13px; font-weight: 700; color: #ffffff; }}
 QLabel#tt_resultado {{ font-size: 13px; font-weight: 700; color: {VERDE}; }}
-QLabel#tt_mini {{ background: #12151f; border-radius: 8px; color: #4b5170; font-size: 22px; }}
-QPushButton#tt_cerrar {{ background: transparent; border: none; color: #6b7189; font-size: 14px;
+QLabel#tt_mini {{ background: #0b0d0c; border-radius: 8px; color: #526059; font-size: 22px; }}
+QPushButton#tt_cerrar {{ background: transparent; border: none; color: #7e8882; font-size: 14px;
                          padding: 0; min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px;
                          border-radius: 11px; }}
-QPushButton#tt_cerrar:hover {{ background: #2c3249; color: #ffffff; }}
-QFrame#tarjeta QPushButton#tt_accion {{ padding: 3px 12px; font-size: 12px; border-radius: 9px; }}
-QFrame#tarjeta QPushButton#tt_principal {{ padding: 3px 12px; font-size: 12px; border-radius: 9px;
-                                          background: {ACENTO}; border: none; color: white; font-weight: 600; }}
-QFrame#tarjeta QPushButton#tt_principal:hover {{ background: #8f73ff; }}
-QLabel#tt_mas {{ background: #1f2336; border: 1px solid #353c5c; border-radius: 12px; color: #b4bad0;
+QPushButton#tt_cerrar:hover {{ background: #2e3732; color: #ffffff; }}
+QFrame#tarjeta QPushButton#tt_accion {{ padding: 3px 12px; font-size: 12px; border-radius: 8px; }}
+QFrame#tarjeta QPushButton#tt_principal {{ padding: 3px 12px; font-size: 12px; border-radius: 8px;
+                                          background: #1f7a41; border: none; color: white; font-weight: 600; }}
+QFrame#tarjeta QPushButton#tt_principal:hover {{ background: #2a8a50; }}
+QLabel#tt_mas {{ background: #1e2521; border: 1px solid #2e3732; border-radius: 8px; color: #a0a9a3;
                  font-size: 12px; padding: 5px 12px; }}
 """
 
@@ -282,10 +282,10 @@ class TarjetaTarea(QFrame):
             elif i == t.indice and t.estado == t.ERROR:
                 partes.append(f'<span style="color:{ROJO}; font-weight:700">✕ {nombre}</span>')
             elif i == t.indice and t.estado == t.ACTIVA:
-                partes.append(f'<span style="color:#b9a8ff; font-weight:700">● {nombre}</span>')
+                partes.append(f'<span style="color:#3fb36b; font-weight:700">● {nombre}</span>')
             else:
-                partes.append(f'<span style="color:#8189a4">○ {nombre}</span>')
-        return '<span style="font-size:12px">' + ' <span style="color:#4b5170">›</span> '.join(partes) + "</span>"
+                partes.append(f'<span style="color:#7e8882">○ {nombre}</span>')
+        return '<span style="font-size:12px">' + ' <span style="color:#526059">›</span> '.join(partes) + "</span>"
 
     def refrescar(self):
         t = self.tarea
@@ -303,7 +303,7 @@ class TarjetaTarea(QFrame):
         self.pct.setVisible(t.estado != t.LISTA)
         self.resultado.setText(f"✔  {t.resultado}")
         if t.estado == t.COLA:
-            self.barra.poner(0, "#3a4160")
+            self.barra.poner(0, "#3d4741")
             self.pct.setText("")
             self.detalle.setText(f"En cola · empieza cuando termine la anterior" + (f" (#{t.posicion})" if t.posicion > 1 else ""))
         elif t.estado == t.ACTIVA:
@@ -319,7 +319,7 @@ class TarjetaTarea(QFrame):
             self.pct.setText("")
             self.detalle.setText(t.detalle)
         else:
-            self.barra.poner(0, "#3a4160")
+            self.barra.poner(0, "#3d4741")
             self.pct.setText("")
             self.detalle.setText("Cancelada")
         self.detalle.setStyleSheet(f"color: {ROJO};" if t.estado == t.ERROR else "")
@@ -365,7 +365,7 @@ class PanelTareas(QFrame):
     def __init__(self):
         super().__init__(objectName="franja")
         self.setStyleSheet(_ESTILO_TARJETA + """
-            QFrame#franja { background: transparent; border: none; border-top: 1px solid #353c5a; }""")
+            QFrame#franja { background: transparent; border: none; border-top: 1px solid #2e3732; }""")
         self._tarjetas = {}
         self._orden = []
         lay = QHBoxLayout(self)
@@ -442,7 +442,7 @@ class DelegadoProgreso(QStyledItemDelegate):
         if tarea:
             self._pintar_tarea(p, QRectF(r), tarea)
         else:
-            self._pastilla(p, QRectF(r), "✔  En tu biblioteca", QColor(VERDE), QColor("#10140a"))
+            self._pastilla(p, QRectF(r), "✔  En tu biblioteca", QColor("#16291e"), QColor("#7fdc9c"))
         p.restore()
 
     @staticmethod
@@ -462,7 +462,7 @@ class DelegadoProgreso(QStyledItemDelegate):
     def _pintar_tarea(self, p, r, t):
         velo = QPainterPath()
         velo.addRoundedRect(r, 10, 10)
-        p.fillPath(velo, QColor(8, 10, 16, 185))
+        p.fillPath(velo, QColor(10, 12, 11, 190))
         c = r.center()
         radio = max(16.0, min(r.height() * 0.2, 30.0))
         aro = QRectF(c.x() - radio, c.y() - radio - 8, 2 * radio, 2 * radio)
@@ -474,10 +474,10 @@ class DelegadoProgreso(QStyledItemDelegate):
             texto = "En cola" + (f"  ·  #{t.posicion}" if t.posicion else "")
             ancho = p.fontMetrics().horizontalAdvance(texto) + 28
             caja = QRectF(c.x() - ancho / 2, c.y() - 15, ancho, 30)
-            p.setPen(QPen(QColor("#4b5170"), 1))
-            p.setBrush(QColor("#1d2130"))
+            p.setPen(QPen(QColor("#526059"), 1))
+            p.setBrush(QColor("#1e2521"))
             p.drawRoundedRect(caja, 15, 15)
-            p.setPen(QColor("#d6daea"))
+            p.setPen(QColor("#e7ebe8"))
             p.drawText(caja, Qt.AlignCenter, texto)
             return
         grosor = 5
@@ -502,7 +502,7 @@ class DelegadoProgreso(QStyledItemDelegate):
         f.setPixelSize(12)
         f.setBold(False)
         p.setFont(f)
-        p.setPen(QColor("#d6ccff"))
+        p.setPen(QColor("#c9d0cb"))
         nombre = {"Descargar": "Descargando", "Optimizar": "Optimizando", "Reflejar": "Reflejando",
                   "Aplicar": "Aplicando"}.get(t.nombre_etapa, t.nombre_etapa)
         p.drawText(QRectF(r.left(), aro.bottom() + 6, r.width(), 18), Qt.AlignCenter, nombre)
@@ -519,17 +519,17 @@ class AvisoAplicado(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setStyleSheet(f"""
-            QFrame#aviso {{ background: #161a26; border: 1px solid #3d6b12; border-radius: 16px; }}
+            QFrame#aviso {{ background: #171a18; border: 1px solid #2a8a50; border-radius: 10px; }}
             QFrame#aviso QLabel {{ background: transparent; }}
-            QLabel#av_mini {{ background: #0b0d13; border-radius: 10px; }}
+            QLabel#av_mini {{ background: #0b0d0c; border-radius: 8px; }}
             QLabel#av_marca {{ color: {VERDE}; font-size: 11px; font-weight: 800; letter-spacing: 1px; }}
             QLabel#av_titulo {{ color: #ffffff; font-size: 15px; font-weight: 700; }}
             QLabel#av_texto {{ color: {GRIS}; font-size: 12px; }}
-            QPushButton#av_cerrar {{ background: transparent; border: none; color: #6b7189; font-size: 14px;
+            QPushButton#av_cerrar {{ background: transparent; border: none; color: #7e8882; font-size: 14px;
                                      min-width: 24px; max-width: 24px; min-height: 24px; max-height: 24px;
                                      border-radius: 12px; padding: 0; }}
-            QPushButton#av_cerrar:hover {{ background: #2c3249; color: white; }}
-            QPushButton {{ padding: 7px 14px; font-size: 12px; border-radius: 9px; }}
+            QPushButton#av_cerrar:hover {{ background: #2e3732; color: white; }}
+            QPushButton {{ padding: 7px 14px; font-size: 12px; border-radius: 8px; }}
         """)
         exterior = QVBoxLayout(self)
         exterior.setContentsMargins(18, 18, 18, 18)  # aire para la sombra

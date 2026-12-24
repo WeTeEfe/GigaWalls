@@ -3,6 +3,10 @@
 <!-- Lo lee instalacion.py (va dentro del .exe): «## versión — fecha» y debajo una línea «- cambio» por cada cambio,
      la más nueva arriba. release.py no publica si falta la sección de la versión nueva. -->
 
+## 1.4.0 — 24/12/2026
+- Nuevo aspecto con el estilo de GigaTech: fondo negro, verde en los botones, logotipo nuevo e iconos más sobrios.
+- Los interruptores y las listas desplegables se distinguen mejor, y la miniatura elegida ya no se tiñe de azul.
+
 ## 1.3.16 — 24/12/2026
 - Arreglado: la vista previa de los wallpapers nuevos de DesktopHut vuelve a verse (el sitio los cambió de servidor).
 - DesktopHut: ya no aparecen los wallpapers «Scene» (paquetes de Wallpaper Engine que no son video y fallaban al descargar).

@@ -1262,10 +1262,10 @@ INSTALACION = Instalacion(
     exe="GigaWalls.exe",
     clave="GigaTechGigaWalls",
     valor_run="AnimeWalls",          # nombre histórico del valor de arranque: se conserva
-    version="1.3.16",
+    version="1.4.0",
     descripcion="Fondos de escritorio animados · GigaTech",
     datos=("settings.json",),
-    acento="#7c5cff",
+    acento="#158a08",
     conserva="Tus ajustes y tu biblioteca",
     modo="carpeta",                  # Release = instalador (instalador.py); la app instalada es una carpeta
     nota_desinstalar="Los videos de tu biblioteca (Videos\\GigaWalls) no se borran.",
